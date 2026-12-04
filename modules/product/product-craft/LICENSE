@@ -1,0 +1,27 @@
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+Portions of this directory — specifically `references/vocabulary.md` and the
+65-term product craft taxonomy summarized in `MODULE.md` and
+`references/friction-and-papercuts.md` — are adapted from `sorrycc/product-words`:
+
+  Source:    https://github.com/sorrycc/product-words
+  Commit:    7d3944ae8c2fc717a07ec90779525fc0fddb47ef
+  Copyright: Copyright (c) sorrycc
+  License:   Creative Commons Attribution 4.0 International (CC BY 4.0)
+  URI:       https://creativecommons.org/licenses/by/4.0/
+  Full text: ../../../LICENSES/CC-BY-4.0.txt
+
+Summary of Modifications (CC BY 4.0 Section 3(a)(1)(B)):
+  - Extracted Sections 1-8 (57 product words + 8 UI-leaking system words) and
+    source notes into `references/vocabulary.md`.
+  - Authored `MODULE.md` (single-harness routing, Top 10 summary, brief rewrite
+    guide) and `references/friction-and-papercuts.md` (friction log, 7-state
+    specimen matrix, and paper-cuts checklist) to integrate the vocabulary into
+    `unified-product-engineering`.
+
+Disclaimer of Warranties & No Endorsement:
+  The adapted material is provided "as-is" without warranties of any kind under
+  CC BY 4.0 Section 5. Neither `sorrycc` nor any linked primary-source author
+  endorses this repository or its modifications. Adapted material derived from
+  `sorrycc/product-words` remains licensed under CC BY 4.0 (not relicensed
+  exclusively under MIT).

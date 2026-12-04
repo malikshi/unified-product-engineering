@@ -1,0 +1,59 @@
+# unified-product-engineering (6-Harness Single-Skill & Sub-Agent Edition)
+
+Blends all **38 skills** from [phuryn/product-engineering](https://github.com/phuryn/product-engineering) (MIT License, Paweł Huryn) with the **65-word product craft vocabulary** (57 product words + 8 UI-leaking system words) from [sorrycc/product-words](https://github.com/sorrycc/product-words) (CC BY 4.0 © sorrycc) into **1 context-lean skill + 8 native sub-agents + 3 workflow guides + 39 on-demand modules** natively adapted for **Command Code, Claude Code, Grok Build, Codex, OpenCode, and fx (`fx.sh`)**.
+
+## Supported Harnesses (`workflows/harness-compatibility.md`)
+
+| Harness | `--target` | Installed Layout |
+|---|---|---|
+| **Command Code** (`cmd`/`cmdc`) | `commandcode` | `.commandcode/skills/` + `.commandcode/agents/*.md` (`reasoningEffort`, `showOutput`) |
+| **Claude Code** | `claude` | `.claude/skills/` + `.claude/agents/*.md` (`effort`, `tools`, `disallowedTools`) |
+| **Grok Build** | `grok` | `.grok/skills/` + `.grok/agents/*.md` (`readonly: true` on reviewers) |
+| **OpenAI Codex** | `codex` | `.codex/skills/` + `.codex/agents/*.toml` (native TOML + `sandbox_mode`) |
+| **OpenCode** | `opencode` | `.opencode/skills/` + `.opencode/agents/*.md` (`mode: primary|subagent`, `tools` map) |
+| **fx (`fx.sh`)** | `fx` | `.fx/skills/` + `.fx/agents/<name>/{profile.json,prompt.md}` (real copies, `mcp_servers: []` on reviewers) |
+| **Generic** | `generic` | `.agents/skills/` + `.agents/agents/*.md` |
+
+## What's Inside
+
+- **1 Lean Router (`SKILL.md`, ~9.7 KB):** Spends 1 skill slot across all 39 modules loaded strictly on demand.
+- **Blended Product Craft (`modules/product/product-craft/`):** Turns vague feelings ('smoother', 'cleaner') into verifiable behavioral acceptance criteria with numeric thresholds (`perceived latency <100ms`, `Doherty <400ms`, `CLS <0.1`, `frequency-gated motion`, `undo over confirm`, `complete state coverage`, `friction log`, `paper cuts`, `backoff with jitter`, `feature flag`), wired directly into `handoff-contract.md`, `execution-pipelines.md`, `ui-design`, and 6 sub-agents.
+- **8 Native Sub-Agents (`agents/*.md`):** `product-coordinator`, `product-strategist`, `app-builder`, `test-verifier`, `independent-reviewer` (strictly read-only), `security-perf-auditor` (strictly read-only, parallel), `harness-maintainer`, and `work-editor`.
+- **3 Workflow Guides (`workflows/`):** `execution-pipelines.md`, `handoff-contract.md`, and `harness-compatibility.md`.
+- **Operator Manual & Real Walkthrough:** [`HOW-TO-USE.md`](HOW-TO-USE.md) (quickstart, 6-harness invocation table, copy-paste prompt recipes, script reference, pitfalls) and [`WALKTHROUGH.md`](WALKTHROUGH.md) (end-to-end multi-tenant feature shipped in **Command Code**, from `start-here` and `product-craft` through parallel worktrees, fresh `independent-reviewer`, `ship-check`, `release-gate`, and `retro`).
+- **4 Verified Scripts (`scripts/`):** `install_single_harness.py`, `prepare_review_subject.py`, `worktree_manager.py`, and `validate_unified.py`.
+
+## Quick Install
+
+```bash
+git clone https://github.com/malikshi/unified-product-engineering.git /tmp/unified-product-engineering
+INST=/tmp/unified-product-engineering/scripts/install_single_harness.py
+
+# Install into ALL 6 harnesses globally (add --scope project --project-dir /repo for project-local)
+python3 "$INST" --target all --scope user --emit-agents-snippet
+
+# Or pick specific harnesses with custom model-tier mapping:
+python3 "$INST" --target commandcode,opencode,fx --scope project --project-dir /path/to/repo \
+  --model-top nexrouter/opus-model --model-mid nexrouter/sonnet-model --model-fast nexrouter/haiku-model \
+  --emit-agents-snippet
+
+# Preview without writing files:
+python3 "$INST" --target claude,grok,codex --scope user --dry-run
+```
+
+## Verify Everything
+
+```bash
+python3 scripts/validate_unified.py
+```
+
+## License & Attribution
+
+This repository is an independent community adaptation maintained by **Ibnu Malik Al Kusaeri (`malikshi`)**. It is not affiliated with or endorsed by Paweł Huryn (The Product Compass) or `sorrycc`.
+
+| Scope | License | Details |
+|---|---|---|
+| Original scripts, single-harness architecture, `SKILL.md`, `agents/*`, `workflows/*`, docs, and the 38 adapted modules from [`phuryn/product-engineering`](https://github.com/phuryn/product-engineering) (Copyright (c) 2026 Pawel Huryn) | **MIT License** | [`LICENSE`](LICENSE) |
+| Adapted 65-word product craft vocabulary in `modules/product/product-craft/` from [`sorrycc/product-words`](https://github.com/sorrycc/product-words) (Copyright © `sorrycc`) | **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)** | [`LICENSES/CC-BY-4.0.txt`](LICENSES/CC-BY-4.0.txt) · [`modules/product/product-craft/LICENSE`](modules/product/product-craft/LICENSE) |
+
+Full upstream commit SHAs, copyright notices, modification disclosures, and warranty/no-endorsement terms are documented in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

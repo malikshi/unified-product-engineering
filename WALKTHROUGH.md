@@ -1,0 +1,297 @@
+# Walkthrough: Shipping a Real Feature End-to-End in Command Code
+
+This walkthrough follows a realistic production change from first prompt to verified release inside the **Command Code** harness (`cmd` on Linux/WSL/macOS, `cmdc` on Windows), showing exact terminal commands, prompts, sub-agent briefs, handoff reports, fresh independent review, triage, and release-gate sign-off.
+
+> **Using Claude Code, Grok Build, Codex, OpenCode, or `fx` instead?** Every step below is identical—only the `--target` flag and slash/dollar invocation syntax change (see [Section 8: Running This Same Walkthrough in the Other 5 Harnesses](#8-running-this-same-walkthrough-in-the-other-5-harnesses)).
+
+---
+
+## Scenario
+
+You maintain **PulseGate**, a Next.js + Supabase + Clerk multi-tenant SaaS app already live on branch `origin/pulsegate-prod`.
+
+**Goal:** Ship **Org-Scoped API Keys & Usage Threshold Alerts**:
+- Org admins can create, label, view masked prefixes, and revoke API keys scoped strictly to their organization.
+- When an org hits 80% or 100% of its monthly quota, PulseGate sends **exactly one** idempotent alert email with a one-click unsubscribe link.
+- The UI must feel fast, stable, and mistake-proof under real traffic.
+
+---
+
+## Step 0 — Install Into Command Code & Wire `AGENTS.md`
+
+From your project root (`/workspace/pulsegate`):
+
+```bash
+unzip /path/to/unified-product-engineering-v8.zip -d /tmp/upe
+python3 /tmp/upe/unified-product-engineering/scripts/install_single_harness.py   --target commandcode   --scope project   --project-dir .   --model-top opus   --model-mid sonnet   --model-fast haiku   --emit-agents-snippet
+```
+
+This creates **1 skill slot** and **8 native Command Code sub-agents**:
+
+```text
+.commandcode/
+├── skills/
+│   └── unified-product-engineering/
+│       ├── SKILL.md                     # Lean master router (~9.9 KB)
+│       ├── workflows/                   # Pipelines, handoff contract, harness matrix
+│       ├── scripts/                     # worktree_manager.py, prepare_review_subject.py, ...
+│       └── modules/                     # 39 modules loaded strictly on demand
+└── agents/
+    ├── product-coordinator.md           # reasoningEffort: high, tools: "*"
+    ├── product-strategist.md            # reasoningEffort: high, no Bash
+    ├── app-builder.md                   # reasoningEffort: medium, no Agent
+    ├── test-verifier.md                 # reasoningEffort: medium, no Agent
+    ├── independent-reviewer.md          # reasoningEffort: high, showOutput: true, read-only
+    ├── security-perf-auditor.md         # reasoningEffort: high, showOutput: true, read-only
+    ├── harness-maintainer.md            # reasoningEffort: medium
+    └── work-editor.md                   # reasoningEffort: low
+```
+
+Verify the install and append the printed router snippet to `AGENTS.md`:
+
+```bash
+python3 .commandcode/skills/unified-product-engineering/scripts/validate_unified.py
+# Expected: OK: 1 lean SKILL.md (...), 8 canonical agents, 3 workflow guides, 39 modules routed & verified...
+```
+
+Now launch Command Code in your repo:
+
+```bash
+cmd          # Linux / WSL / macOS
+# or: cmdc   # Windows PowerShell / Terminal
+```
+
+---
+
+## Step 1 — Orient With `start-here` (Explicit-Only)
+
+Inside Command Code, start by grounding the coordinator against git and existing docs:
+
+```text
+/unified-product-engineering start-here
+We want to add org-scoped API keys and 80%/100% quota alert emails to PulseGate.
+Check where the repo stands and lay out the plan.
+```
+
+**What `product-coordinator` does:**
+1. Loads `modules/product/start-here/MODULE.md` only (other 38 modules stay unloaded).
+2. Runs `git rev-parse --show-prefix`, `git fetch`, `git status`, and reads `AGENTS.md`, `docs/architecture.md`, and `docs/permissions.md`.
+3. Identifies this as an agreed multi-surface feature touching **DB/RLS**, **Multi-Tenant Auth**, **Transactional Email**, and **UI Screens** → selects **Pipeline B (Staged / Parallel Path)** from `workflows/execution-pipelines.md`.
+4. Proposes splitting the build into two non-overlapping worktrees:
+   - **Track A (Backend):** Supabase migration + deny-all RLS, server-only key hashing/verification, org-admin RBAC route handlers, idempotent outbox quota alert email.
+   - **Track B (Frontend):** Settings → API Keys screen built with the repo's design tokens, optimistic revoke with undo grace window, and 7-state coverage specimen.
+
+You approve the 2-track plan.
+
+---
+
+## Step 2 — Convert UX Vibes Into Verifiable Specs (`product-craft`)
+
+Suppose you tell Command Code:
+
+```text
+Make the API keys page feel really snappy and safe so admins don't accidentally break prod.
+```
+
+Instead of passing "snappy and safe" to `app-builder`, `product-coordinator` loads `modules/product/product-craft/MODULE.md` and translates your intent into **5 measurable acceptance criteria** inside the Task Brief:
+
+1. **`perceived latency` + `Doherty threshold`:** Creating/revoking a key shows visible feedback in `< 100ms` and completes in `< 400ms` (with content-shaped `skeleton screen` on initial load).
+2. **`poka-yoke` + `undo over confirm`:** Key secret is shown once with a one-click Copy button; revoking a *test/non-production* key uses a **5-second Undo toast**, while revoking a *live* key requires typing the key's label prefix (`poka-yoke`).
+3. **`CLS < 0.1` + `tabular numerals` + `stable identity`:** Usage counters (`4,120 / 5,000`) use `font-variant-numeric: tabular-nums`; status badges occupy a fixed slot so rows never jump.
+4. **`frequency-gated motion` + `reduced motion`:** Zero animation on copying/toggling rows; modal enter uses `cubic-bezier(0.23, 1, 0.32, 1)` (`150ms`) and degrades to fade under `prefers-reduced-motion`.
+5. **`complete state coverage` + `idempotency`:** All 7 states (`empty`, `loading`, `partial`, `error`, `no permission`, `offline`, `expired`) render cleanly; double-clicking **Create API key** or retrying a quota webhook never creates duplicate keys or duplicate emails.
+
+---
+
+## Step 3 — Parallel Worktree Builds With `app-builder`
+
+`product-coordinator` creates two isolated git worktrees so two `app-builder` sub-agents never collide in one working tree:
+
+```bash
+WT=.commandcode/skills/unified-product-engineering/scripts/worktree_manager.py
+python3 "$WT" create --repo . --name stage-keys-backend --base HEAD
+python3 "$WT" create --repo . --name stage-keys-ui      --base HEAD
+```
+
+Command Code dispatches two `app-builder` sub-agents (running on `--model-mid` with `reasoningEffort: medium`) using the structured `Task Brief` from `workflows/handoff-contract.md`:
+
+```markdown
+### Task Brief (Track A — Backend)
+- **Goal & Why:** Implement org-scoped API keys (create/list/revoke) and 80%/100% quota alert email outbox for PulseGate admins.
+- **Target Agent & Tier:** `app-builder` (`mid`)
+- **Workspace:** `../pulsegate-stage-keys-backend` (branch: `wt/stage-keys-backend`, base HEAD: `a1b2c3d`)
+- **Modules to Load First:**
+  - `modules/app-stack/saas-authorization/MODULE.md`
+  - `modules/app-stack/supabase-production/MODULE.md`
+  - `modules/app-stack/transactional-email/MODULE.md`
+- **Behavioral Acceptance Criteria:**
+  1. `idempotency`: `Idempotency-Key` header prevents duplicate key creation; unique constraint `(org_id, period_key, threshold)` prevents duplicate quota alert emails.
+  2. `graceful degradation`: Email provider timeout leaves outbox row queued with capped exponential `backoff with jitter`, never failing the user's API request.
+- **Binding Constraints & Known Traps:**
+  - Store SHA-256 hash + 8-char display prefix only; never persist raw secret.
+  - Deny-all RLS on `org_api_keys` and `email_outbox`; derive `org_id` exclusively from verified Clerk session—never request body.
+  - Do NOT run `supabase db push` or push git branches; write the migration SQL and list the exact operator command for `product-coordinator`.
+- **Scope Boundary:** `supabase/migrations/*`, `src/server/api-keys/*`, `src/app/api/org/api-keys/*`, `src/server/email/quota-alert.ts`. Do not touch `src/components/*`.
+- **Proof Required:** Unit + integration tests covering cross-tenant denial (Org B cannot list/revoke Org A's key), idempotent creation, and outbox deduplication.
+```
+
+Track B receives an analogous brief loading `modules/app-stack/ui-design/MODULE.md` and `modules/product/product-craft/MODULE.md` scoped strictly to `src/app/(dashboard)/settings/api-keys/*` and `src/components/api-keys/*`.
+
+**What Track A returns (compact `Handoff Report`):**
+
+```markdown
+### Handoff Report
+- **Status:** `DONE`
+- **Checkout:** HEAD `f8e7d6c` | dirty: `no` | worktree: `../pulsegate-stage-keys-backend`
+- **Files Changed:**
+  - `supabase/migrations/20261204153000_org_api_keys_and_outbox.sql` — tables, deny-all RLS, idempotency unique index
+  - `src/server/api-keys/service.ts` — SHA-256 key generation, prefix masking, org-scoped CRUD
+  - `src/app/api/org/api-keys/route.ts` — POST/GET handlers with Clerk `orgId` + `org:admin` check
+  - `src/app/api/org/api-keys/[id]/route.ts` — DELETE revoke handler
+  - `src/server/email/quota-alert.ts` — transactional outbox enqueue + one-click unsubscribe token
+  - `tests/api-keys.integration.test.ts` — 11 tests (authz matrix, idempotency, outbox dedupe)
+- **Commands Actually Run:**
+  - `npm run typecheck` → exit `0`
+  - `npm test -- tests/api-keys.integration.test.ts` → exit `0` (11 passed, 0 skipped)
+- **Deferred Operator Commands (for Coordinator):**
+  - `supabase db push --linked` (development DB first, then prod at release gate)
+- **Risks, Traps & Open Decisions:**
+  - `DELETE /api/org/api-keys/[id]` currently hard-revokes immediately; confirm whether soft-revoke (`revoked_at` + 5s undo window) is needed for non-prod keys to match Track B's Undo toast.
+```
+
+**Notice how the structured handoff caught a real seam:** Track A flagged the soft-revoke vs hard-revoke alignment before merge!
+
+`product-coordinator` checks file overlap before merging:
+
+```bash
+python3 "$WT" overlap --repo . --base HEAD --ref-a wt/stage-keys-backend --ref-b wt/stage-keys-ui
+# Output: OVERLAP=0 (exit 0)
+```
+
+`product-coordinator` merges both branches into the integration branch, adds the 5s undo cancel path on non-prod keys cleanly, removes the temporary worktrees safely (protecting any linked `node_modules`), and applies the dev migration itself:
+
+```bash
+python3 "$WT" remove --repo . --path ../pulsegate-stage-keys-backend
+python3 "$WT" remove --repo . --path ../pulsegate-stage-keys-ui
+```
+
+---
+
+## Step 4 — Truthful Verification & Docs Sync (`test-verifier`)
+
+Next, `product-coordinator` dispatches `test-verifier` (`modules/ai-shipping/test-harness/MODULE.md`, `derive-tests`, `document-app`):
+- Adds a browser test verifying all 7 UI states, `CLS < 0.1`, `tabular-nums`, Undo cancel flow, and double-click `idempotency`.
+- Updates `docs/permissions.md`, `docs/flows.md`, and `docs/tests.md` so documentation matches implemented routes.
+
+Then **`product-coordinator` re-runs the full gate directly on disk** (never copying a sub-agent's claim):
+
+```bash
+npm run typecheck && npm run lint && npm test && npm run build
+# exit 0 — 94 passed, 0 failed, 0 skipped
+```
+
+---
+
+## Step 5 — Fresh Read-Only Independent Review (`independent-reviewer`)
+
+Before pushing to any deploying branch, `product-coordinator` freezes the commit and runs the mechanical review builder **outside the repository**:
+
+```bash
+mkdir -p /tmp/review-001
+# Coordinator writes neutral 5-part brief (product, git range, usage model & serious harms,
+# "what would block or break this release?", ranked output format — ZERO priming or hints)
+# to /tmp/review-001/brief.md
+
+PREP=.commandcode/skills/unified-product-engineering/scripts/prepare_review_subject.py
+python3 "$PREP"   --brief /tmp/review-001/brief.md   --cwd .   --subject origin/pulsegate-prod..HEAD   --out-dir /tmp/review-001
+```
+
+Script output:
+```text
+SUBJECT=/tmp/review-001/subject.md
+PROMPT=/tmp/review-001/reviewer-prompt.md
+HEAD=9c4e2a1f8b7d
+BUDGET commits=5 files=14 +612/-18 chars=21480 dirty=False untracked=0
+```
+
+Command Code spawns a **brand-new `independent-reviewer` sub-agent** (`reasoningEffort: high`, `showOutput: true`, read-only `Read, Grep, Glob`, zero prior conversation) with **only** `/tmp/review-001/reviewer-prompt.md`.
+
+`product-coordinator` saves the verbatim output to `/tmp/review-001/round-001.md` and checks it against the anti-silent-failure gate:
+
+```bash
+python3 "$PREP" --verify-report /tmp/review-001/round-001.md
+# OK: Report verified (2410 chars, file evidence present, no read refusals).
+```
+
+### Triage of Round 1 Findings
+
+`independent-reviewer` reported 2 findings:
+
+1. **`INTRODUCED` — Missing `org_id` filter on `DELETE /api/org/api-keys/[id]` (`src/app/api/org/api-keys/[id]/route.ts:44`):**
+   - *Coordinator checks code on disk:* Confirmed! The query filtered by `id` only while using the service-role Supabase client (which bypasses RLS). An admin in Org B guessing/obtaining a key UUID from Org A could revoke Org A's key.
+   - *Verdict:* **High / Confirmed (crosses tenant boundary).**
+   - *Action:* Write a failing cross-tenant revocation test first (confirm it fails red), add `.eq('org_id', session.orgId)` + check affected row count, re-run full gate green, and commit.
+2. **`INTRODUCED` — Missing keyboard shortcut badge on mobile viewport (`src/components/api-keys/KeyTable.tsx:88`):**
+   - *Coordinator checks usage model:* Mobile touch users don't use `⌘K` hover tooltips.
+   - *Verdict:* **Dismissed (does not survive usage model).**
+
+### Round 2 (Narrowed to Fix Commit)
+
+Because code changed after Round 1, `product-coordinator` runs Round 2 narrowed to `<round1-sha>..HEAD` (with `origin/pulsegate-prod..<round1-sha>` as context):
+
+```bash
+mkdir -p /tmp/review-002
+python3 "$PREP"   --brief /tmp/review-002/brief.md   --cwd .   --subject 9c4e2a1f8b7d..HEAD   --out-dir /tmp/review-002
+# Spawn fresh independent-reviewer -> save to /tmp/review-002/round-002.md
+python3 "$PREP" --verify-report /tmp/review-002/round-002.md
+# OK: Report verified (1185 chars, file evidence present, no read refusals).
+```
+
+Round 2 returns **0 INTRODUCED findings above Low and 0 High/Critical of any age**, naming the exact lines inspected and why the tenant filter holds.
+
+---
+
+## Step 6 — Optional Pre-Ship Audit (`ship-check`) & Release Gate (`release-gate`)
+
+If this is a major release (or you want a full human sign-off packet), invoke explicitly in Command Code:
+
+```text
+/unified-product-engineering ship-check
+```
+
+`product-coordinator` runs:
+- **Parallel `security-perf-auditor` × 2:** One audits trust boundaries against `docs/permissions.md`; the other checks N+1 queries, missing indexes on `(org_id, period_key, threshold)`, `p99` tail latency, and `backoff with jitter` on the email worker.
+- **Shipping Packet:** Compiles Docs Inventory, Agent Context, Test Coverage, Correctness/Security/Performance Summaries, Independent Review Rounds 1–2, Audit Provenance, and Launch Blockers (`none`).
+
+Finally, `product-coordinator` loads `modules/ai-shipping/release-gate/MODULE.md`:
+1. Verifies preview deploy and `/health` JSON response.
+2. Presents the **Go / No-Go summary** (migration order, rollback command, review round results, open Lows) and waits for your explicit **"Go"**.
+3. On your go: runs `supabase db push` on production, promotes the exact reviewed commit, proves live `/health` + smoke check, and cleans up `/tmp/review-*`.
+
+---
+
+## Step 7 — End-of-Session Hygiene (`retro` / `handover`)
+
+Notice that the missing `.eq('org_id', ...)` bug slipped past Track A's initial tests because the integration test only tested `GET` cross-tenant isolation, not `DELETE`! Before closing Command Code:
+
+```text
+/unified-product-engineering retro
+Our builder forgot the org_id filter on a service-role DELETE route. Turn that into a permanent check so it can't happen again.
+```
+
+`harness-maintainer` loads `modules/agent-harness/retro/MODULE.md` and `guardrail-hooks`, adds a static repo test requiring every `src/app/api/org/**` handler to assert both `GET` and mutating methods in the authorization test matrix, verifies the test fails without the filter and passes with it, and commits the guardrail.
+
+---
+
+## 8. Running This Same Walkthrough in the Other 5 Harnesses
+
+Every command in Steps 3–6 (`worktree_manager.py`, `prepare_review_subject.py`, `validate_unified.py`) is identical across all harnesses—only the install target and chat trigger change:
+
+| Harness | Install Flag | Skill Trigger in Chat | Where Sub-Agents Live |
+|---|---|---|---|
+| **Command Code** | `--target commandcode` | `/unified-product-engineering <module>` | `.commandcode/agents/*.md` |
+| **Claude Code** | `--target claude` | `/unified-product-engineering <module>` | `.claude/agents/*.md` |
+| **Grok Build** | `--target grok` | `Use unified-product-engineering: <module>` | `.grok/agents/*.md` |
+| **OpenAI Codex** | `--target codex` | `$unified-product-engineering <module>` | `.codex/agents/*.toml` |
+| **OpenCode** | `--target opencode` | `Use unified-product-engineering: <module>` | `.opencode/agents/*.md` |
+| **`fx` (`fx.sh`)** | `--target fx` | `$unified-product-engineering <module>` | `.fx/agents/<name>/{profile.json,prompt.md}` |
