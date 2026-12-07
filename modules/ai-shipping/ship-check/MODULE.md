@@ -65,7 +65,7 @@ Run authority reconciliation: a requested value still drives state where the aut
 
 ### Steps 4 + 5: Security and performance audits — in parallel
 
-**Run security and performance audits in parallel once the docs exist.** They are independent then. Spawn two read-only `security-perf-auditor` sub-agents in parallel (one in Security mode, one in Performance mode), and continue when both return.
+**Run security and performance audits in parallel once the docs exist.** They are independent then. Fan out the 3-tier read-only audit panel in parallel (`security-perf-auditor` `top` + `security-perf-auditor-mid` `mid` + `security-perf-auditor-fast` `fast` for Security and Performance), then verify and refute every candidate finding against disk in `product-coordinator` (`workflows/multi-tier-panels.md`).
 
 - Apply the `static-audit` skill for its security audit, with `intended-vs-implemented` to flag code diverging from `permissions.md`, `flows.md` and `architecture.md`. Summarize surviving findings. Carry through its reported model mix: which clusters ran on the strongest model and which Fable's classifiers rerouted to an Opus model, and which.
 - Apply the `static-audit` skill for its performance audit of N+1 queries and waterfalls, over-fetching, missing indexes and caching. Summarize findings.
@@ -76,21 +76,24 @@ Run authority reconciliation: a requested value still drives state where the aut
 
 #### Run the independent review
 
-**Use a fresh, strictly read-only `independent-reviewer` sub-agent that proves it read the subject.** Every review round is a brand-new sub-agent context window (`agents/independent-reviewer.md`) on `top` tier / `high` effort—never a resumed thread or builder session. Prepare the mechanical subject and neutral prompt outside the repository:
+**Use a fresh, strictly read-only 3-tier review panel (`top` + `mid` + `fast`) that proves it read the subject.** Spawn `independent-reviewer` (`top`), `independent-reviewer-mid` (`mid`), and `independent-reviewer-fast` (`fast`) in brand-new empty contexts—never a resumed thread or builder session. Prepare the mechanical subject and 3 lens prompts outside the repository:
 
 ```bash
 python3 <skill-root>/scripts/prepare_review_subject.py \
   --brief <scratch>/brief.md \
   --cwd <repo> \
   --subject <range> \
-  --out-dir <scratch>
+  --out-dir <scratch> \
+  --panel
 ```
 
-Spawn `independent-reviewer` with **only** `<scratch>/reviewer-prompt.md`, save its output to `<scratch>/round-N.md`, and verify read evidence:
+Spawn all 3 reviewers in parallel with **only** their respective `<scratch>/reviewer-prompt-{top,mid,fast}.md`, save outputs to `<scratch>/round-{top,mid,fast}.md`, verify read evidence, and generate `<scratch>/panel-synthesis.md`:
 
 ```bash
-python3 <skill-root>/scripts/prepare_review_subject.py --verify-report <scratch>/round-N.md
+python3 <skill-root>/scripts/prepare_review_subject.py --verify-panel <scratch>
 ```
+
+Adjudicate every consensus (`3/3`, `2/3`) and minority (`1/3`) finding against disk in `product-coordinator` (`top`) before adding it to the packet.
 
 Record the actual agent, model tier/ID, and any harness controls that could not be switched off in **Audit Provenance**. Keep `<scratch>` outside the repository. When untracked files appear in the subject, keep every file belonging to the change (including step 2's instruction edits and step 1's docs as context), remove stray files this session generated, and gitignore or ask the owner about anything else.
 

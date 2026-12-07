@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""install_single_harness.py — Deploy unified-product-engineering + 8 native sub-agents.
+"""install_single_harness.py — Deploy unified-product-engineering + 13 native sub-agents (including 3-tier review/audit panels).
 
 Supports all six target harnesses natively (plus `generic` and `all` / comma-separated lists):
   - commandcode : .commandcode/skills/ + .commandcode/agents/*.md  (reasoningEffort, showOutput)
@@ -32,7 +32,14 @@ PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 ALL_HARNESSES = ("commandcode", "claude", "grok", "codex", "opencode", "fx")
 VALID_TARGETS = (*ALL_HARNESSES, "generic")
 
-READONLY_AGENTS = {"independent-reviewer", "security-perf-auditor"}
+READONLY_AGENTS = {
+    "independent-reviewer",
+    "independent-reviewer-mid",
+    "independent-reviewer-fast",
+    "security-perf-auditor",
+    "security-perf-auditor-mid",
+    "security-perf-auditor-fast",
+}
 
 FX_TOOLS_BY_AGENT: dict[str, tuple[list[str], list[str] | None]] = {
     "product-coordinator": (["*"], None),
@@ -40,11 +47,19 @@ FX_TOOLS_BY_AGENT: dict[str, tuple[list[str], list[str] | None]] = {
         ["read_file", "grep_files", "glob_files", "write_file", "edit_file", "web_search", "web_fetch", "toolbox", "read_tool_result"],
         None,
     ),
+    "research-scout": (
+        ["read_file", "grep_files", "glob_files", "web_search", "web_fetch", "read_tool_result"],
+        None,
+    ),
     "app-builder": (["*", "!subagent"], None),
     "test-verifier": (["*", "!subagent"], None),
     "harness-maintainer": (["*", "!subagent"], None),
     "independent-reviewer": (["read_file", "grep_files", "glob_files", "read_tool_result", "skill"], []),
+    "independent-reviewer-mid": (["read_file", "grep_files", "glob_files", "read_tool_result", "skill"], []),
+    "independent-reviewer-fast": (["read_file", "grep_files", "glob_files", "read_tool_result", "skill"], []),
     "security-perf-auditor": (["read_file", "grep_files", "glob_files", "read_tool_result", "skill"], []),
+    "security-perf-auditor-mid": (["read_file", "grep_files", "glob_files", "read_tool_result", "skill"], []),
+    "security-perf-auditor-fast": (["read_file", "grep_files", "glob_files", "read_tool_result", "skill"], []),
     "work-editor": (["read_file", "edit_file", "write_file", "shell", "skill"], []),
 }
 
@@ -278,13 +293,13 @@ Specify UI and product requirements with concrete terms and numeric thresholds (
 | When doing | Sub-Agent / Profile | Load Module |
 |---|---|---|
 | Lost / starting fresh *(explicit)* | `product-coordinator` | `modules/product/start-here/MODULE.md` |
-| Idea, proposal, segments, competitors | `product-strategist` | `modules/product/<module>/MODULE.md` |
-| Any UI screen, component, or mock | `app-builder` | `ui-design` + `product-craft` |
+| Idea, proposal, segments, competitors | `research-scout` (`fast`) → `product-strategist` (`top`) | `modules/product/<module>/MODULE.md` |
+| Any UI screen, component, or mock | `app-builder` (`mid`) | `ui-design` + `product-craft` |
 | Polish, friction log, paper cuts, UX spec | `product-coordinator` / `app-builder` | `modules/product/product-craft/MODULE.md` |
-| Auth, DB, Clerk, MCP, email, envs | `app-builder` | `modules/app-stack/<module>/MODULE.md` |
-| Tests, coverage map, system docs | `test-verifier` | `modules/ai-shipping/<module>/MODULE.md` |
-| Any deploying push or release | `independent-reviewer` + `product-coordinator` | `scripts/prepare_review_subject.py` + `release-gate` |
-| Full pre-ship audit *(explicit)* | `product-coordinator` | `modules/ai-shipping/ship-check/MODULE.md` |
+| Auth, DB, Clerk, MCP, email, envs | `app-builder` (`mid`, worktrees if parallel) | `modules/app-stack/<module>/MODULE.md` |
+| Tests, coverage map, system docs | `test-verifier` (`mid`) | `modules/ai-shipping/<module>/MODULE.md` |
+| Any deploying push or release | 3-tier `independent-reviewer` (`top`/`mid`/`fast`) → `product-coordinator` verify | `scripts/prepare_review_subject.py --panel` + `release-gate` |
+| Full pre-ship audit *(explicit)* | `product-coordinator` + 3-tier `security-perf-auditor` & review panels | `modules/ai-shipping/ship-check/MODULE.md` |
 | Handover or setup retro *(explicit)* | `harness-maintainer` | `handover` / `retro` |
 """
 

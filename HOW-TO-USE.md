@@ -1,6 +1,6 @@
 # How to Use `unified-product-engineering`
 
-This guide covers installing, wiring, invoking, and operating the single-skill + 8-sub-agent product engineering suite inside **one CLI/harness** (Command Code, Claude Code, Grok Build, Codex, OpenCode, or `fx`).
+This guide covers installing, wiring, invoking, and operating the single-skill + 13-sub-agent product engineering suite (featuring 3-tier `top`/`mid`/`fast` review & audit panels adjudicated by the main model) inside **one CLI/harness** (Command Code, Claude Code, Grok Build, Codex, OpenCode, or `fx`).
 
 For a concrete, step-by-step example of shipping a real feature from prompt to production inside **Command Code**, read [`WALKTHROUGH.md`](WALKTHROUGH.md).
 
@@ -13,7 +13,7 @@ For a concrete, step-by-step example of shipping a real feature from prompt to p
 Unzip the package to a temporary folder and run `scripts/install_single_harness.py`:
 
 ```bash
-unzip unified-product-engineering-v8.zip -d /tmp/upe
+unzip unified-product-engineering-v9.zip -d /tmp/upe
 INST=/tmp/upe/unified-product-engineering/scripts/install_single_harness.py
 
 # Command Code (project-local .commandcode/ — use --scope user for ~/.commandcode/)
@@ -106,9 +106,9 @@ Use unified-product-engineering (Pipeline C — Bug Fix):
 Reproduce <bug> with a failing regression test via `test-verifier` first, apply the minimal root-cause fix via `app-builder` (2-strike stop-and-diagnose rule if it fails twice), verify the suite yourself, then run a short fresh `independent-reviewer` round before pushing.
 ```
 
-### F. Running a fresh independent review before push or release
+### F. Running a fresh 3-tier independent review panel before push or release
 ```text
-Run an independent review on `origin/prod..HEAD` using `scripts/prepare_review_subject.py` (scratch dir outside the repo at `/tmp/review-001`), spawn a brand-new read-only `independent-reviewer` sub-agent with ONLY `reviewer-prompt.md`, verify the output with `--verify-report`, and triage every finding against disk.
+Run a 3-tier independent review panel on `origin/prod..HEAD` using `scripts/prepare_review_subject.py --panel` (scratch dir `/tmp/review-001` outside the repo), spawn `independent-reviewer` (top), `independent-reviewer-mid` (mid), and `independent-reviewer-fast` (fast) in parallel with only their respective `reviewer-prompt-{top,mid,fast}.md`, verify all 3 reports with `--verify-panel`, then verify every consensus (3/3, 2/3) and minority (1/3) finding directly against disk before deciding fixes.
 ```
 
 ### G. Full pre-ship packet before launching
@@ -131,7 +131,7 @@ Reconcile with git status and real disk evidence first so tomorrow's fresh sessi
 |---|---|---|
 | `install_single_harness.py` | Install skill + harness-adapted agents | `python3 scripts/install_single_harness.py --target commandcode --scope project --project-dir . --emit-agents-snippet` |
 | `worktree_manager.py` | Isolate parallel `app-builder` / review checkouts & protect linked `node_modules` | `python3 scripts/worktree_manager.py create --repo . --name feat-ui --base HEAD`<br>`python3 scripts/worktree_manager.py overlap --repo . --base main --ref-a wt/feat-api --ref-b wt/feat-ui`<br>`python3 scripts/worktree_manager.py remove --repo . --path ../repo-feat-ui` |
-| `prepare_review_subject.py` | Build mechanical git subject + neutral prompt & check report anti-silence bar | `python3 scripts/prepare_review_subject.py --brief /tmp/r1/brief.md --cwd . --subject origin/prod..HEAD --out-dir /tmp/r1`<br>`python3 scripts/prepare_review_subject.py --verify-report /tmp/r1/round-001.md` |
+| `prepare_review_subject.py` | Build mechanical git subject + 3-tier lens prompts, verify reports & generate `panel-synthesis.md` | `python3 scripts/prepare_review_subject.py --brief /tmp/r1/brief.md --cwd . --subject origin/prod..HEAD --out-dir /tmp/r1 --panel`<br>`python3 scripts/prepare_review_subject.py --verify-panel /tmp/r1` |
 | `validate_unified.py` | Self-test router, agents, 39 modules, 65 craft terms, all 7 harness schemas, and Python syntax | `python3 scripts/validate_unified.py` |
 
 ---

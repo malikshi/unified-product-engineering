@@ -1,22 +1,23 @@
-# Single-Harness Sub-Agent Roster
+# Single-Harness Sub-Agent Roster (13 Native Agents)
 
-All work runs inside **one CLI/harness** using the 8 native agent definitions in `agents/*.md` instead of shelling out to external CLIs.
+All work runs inside **one CLI/harness** using 13 native agent definitions in `agents/*.md`, maximizing all three configured model tiers (`top`, `mid`, `fast`) where multi-angle fan-out adds verified recall (`workflows/multi-tier-panels.md`).
 
-| Agent (`agents/<name>.md`) | Mode | Default Tier | Effort | Write Access | Primary Responsibility |
-|---|---|---|---|---|---|
-| `product-coordinator` | primary | `top` | high | Full (owns git/ops/gates) | Lifecycle routing, product decisions, triage, merges, deploys, final verification |
-| `product-strategist` | subagent | `top` | high | Docs/research only (no Bash) | Proposals, market segments, beachhead, competitors, value prop/curve, growth loops |
-| `app-builder` | subagent | `mid` | medium | Code in scoped worktree (no prod ops) | Feature builds, UI screens, Supabase, Clerk, auth, envs, embedded agents, MCP, email, analytics, monitoring, legal pages |
-| `test-verifier` | subagent | `mid` | medium | Tests & docs + local suites | Test harnesses, coverage maps, regression pinning, app docs (`document-app` / `derive-tests`) |
-| `independent-reviewer` | subagent | `top` | high | **Read-only** (no Edit/Write/Bash/Web) | Fresh unsteered release/phase/commit reviews, correctness reviews, spec-vs-code audits |
-| `security-perf-auditor` | subagent | `top` | high | **Read-only** (parallelizable) | Static security trust-boundary audit and static performance audit (`static-audit`) |
-| `harness-maintainer` | subagent | `mid` | medium | Agent config, hooks, scripts | `AGENTS.md`/`CLAUDE.md` budgets, guardrail hooks, flight-deck, handover, retro, Windows shell |
-| `work-editor` | subagent | `fast` | low | Draft files + `check.py` | Humanizing AI-sounding work writing (`work-humanizer`) |
+| Agent (`agents/<name>.md`) | Mode | Tier / Effort | Write Access | Primary Responsibility |
+|---|---|---|---|---|
+| `product-coordinator` | primary | `top` / high | Full (owns git/ops/gates) | Orchestrator, product decisions, main-model panel verification & refutation, merges, deploys |
+| `product-strategist` | subagent | `top` / high | Docs/Web (no Bash) | Proposals, JTBD, segments, beachhead, competitors, value prop/curve, growth loops |
+| `research-scout` | subagent | `fast` / low | **Read + Web only** (no edits/Bash) | Parallel dated source/competitor gathering feeding `product-strategist` |
+| `app-builder` | subagent | `mid` / medium | Code in scoped worktree (no prod ops) | Feature builds, UI screens, Supabase, Clerk, auth, envs, embedded agents, MCP, email, analytics, monitoring, legal pages |
+| `test-verifier` | subagent | `mid` / medium | Tests & docs + local suites | Truthful test harnesses, 7-state coverage, coverage maps, regression pinning, app docs |
+| `harness-maintainer` | subagent | `mid` / medium | Agent config, hooks, scripts | `AGENTS.md`/`CLAUDE.md` budgets, guardrail hooks, flight-deck, handover, retro, Windows shell |
+| `work-editor` | subagent | `fast` / low | Draft files + `check.py` | Humanizing prose & UI microcopy (`work-humanizer` + `product-craft` Group 6) |
+| `independent-reviewer` | subagent | `top` / high | **Read-only** (no Edit/Write/Bash/Web) | Review Panel Lead Lens: adversarial reasoning, architecture, authz/tenant invariants, state races |
+| `independent-reviewer-mid` | subagent | `mid` / medium | **Read-only** (no Edit/Write/Bash/Web) | Review Panel Flow Lens: contract/API/DB boundaries, error paths, edge cases, integration drift |
+| `independent-reviewer-fast` | subagent | `fast` / low | **Read-only** (no Edit/Write/Bash/Web) | Review Panel Surface Lens: broad mechanical/null/secret/doc-drift/UI-craft hygiene sweep |
+| `security-perf-auditor` | subagent | `top` / high | **Read-only** (parallel) | Audit Panel Deep Lens: threat model, exploit chains, cross-tenant bypasses, architectural perf |
+| `security-perf-auditor-mid` | subagent | `mid` / medium | **Read-only** (parallel) | Audit Panel Route/Query Lens: `permissions.md` route matrix, N+1/indexes, idempotency, retries |
+| `security-perf-auditor-fast` | subagent | `fast` / low | **Read-only** (parallel) | Audit Panel Pattern Lens: secrets, unsafe sinks, CSP/headers, debounce/throttle, cold start |
 
 ## Model Tier Mapping
 
-Never omit the model tier when spawning a sub-agent—"inherit" is the absence of a routing decision. Map `top`, `mid`, and `fast` to your harness's configured models (or pass `--model-top`, `--model-mid`, `--model-fast` to `scripts/install_single_harness.py`):
-
-- **`top`**: Multi-step reasoning, architecture, adversarial review (`independent-reviewer`, `security-perf-auditor`), product strategy, and coordinator rulings.
-- **`mid`**: Scoped implementation to a written brief (`app-builder`), test harnesses & docs (`test-verifier`), and harness maintenance (`harness-maintainer`).
-- **`fast`**: Bulk mechanics without product judgement, log scans, and prose humanizing (`work-editor`).
+Pass `--model-top`, `--model-mid`, and `--model-fast` to `scripts/install_single_harness.py` so every agent definition binds directly to its tier in your harness (`commandcode`, `claude`, `grok`, `codex`, `opencode`, `fx`). See `workflows/multi-tier-panels.md` for why writers stay single-tier/worktree while read-only reviewers and auditors fan out across all 3 tiers.

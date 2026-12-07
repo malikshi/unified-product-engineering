@@ -8,7 +8,7 @@
 
 ## Reviewer selection and isolation (Single Harness)
 
-**The external CLI is optional; the fresh review is not.** Inside a single CLI/harness, dispatch the strictly read-only `independent-reviewer` sub-agent (`agents/independent-reviewer.md`) in a brand-new context window on `top` tier / `high` effort.
+**The external CLI is optional; the fresh review is not.** Inside a single CLI/harness, maximize model diversity by fanning out a **3-tier strictly read-only review panel** in parallel—`independent-reviewer` (`top`), `independent-reviewer-mid` (`mid`), and `independent-reviewer-fast` (`fast`)—each in a brand-new context window with its own complementary lens (`workflows/multi-tier-panels.md`). For tiny 1-line mechanical fixes, a light panel (`top` + `fast` or single `top`) is sufficient. The main `product-coordinator` (`top`) then verifies and refutes every `3/3`, `2/3`, and `1/3` minority finding against actual code on disk.
 
 **A fresh sub-agent of the builder's own model family is independent: it never saw the build.** It shares more blind spots than a cross-family reviewer would (if your single harness supports mapping `independent-reviewer` to another model via a router, even better). Accept that cost: a fresh round that runs beats one skipped.
 
@@ -73,25 +73,29 @@ python3 <skill-root>/scripts/prepare_review_subject.py \
   --brief "$S/brief.md" \
   --cwd <repo> \
   --subject "<range>" \
-  --out-dir "$S"
+  --out-dir "$S" \
+  --panel
 ```
 
-`--subject` takes a git range (`<released>..HEAD`), `<sha>^!` for one commit, or `HEAD` before the first release. The script refuses an empty subject or clean range and writes `$S/subject.md` (commits, `--stat`, committed diff, uncommitted diff, and untracked files) plus `$S/reviewer-prompt.md`. Keep `$S` outside the repository so review artifacts are never committed.
+`--subject` takes a git range (`<released>..HEAD`), `<sha>^!` for one commit, or `HEAD` before the first release. The script refuses an empty subject or clean range and writes `$S/subject.md` plus three isolated lens prompts (`$S/reviewer-prompt-top.md`, `$S/reviewer-prompt-mid.md`, `$S/reviewer-prompt-fast.md`) and base `$S/reviewer-prompt.md`. Keep `$S` outside the repository so review artifacts are never committed.
 
 When a range contains a merge, reverted code, or paths outside the change, open `references/subject-scope.md`.
 
-**Step 2 — Spawn a fresh, read-only `independent-reviewer` sub-agent:**
+**Step 2 — Spawn the fresh, read-only 3-tier review panel in parallel:**
 
-- Invoke the `independent-reviewer` sub-agent (`agents/independent-reviewer.md`) in a **new, empty context** on `top` tier / `high` effort.
-- Pass **only** the contents/path of `$S/reviewer-prompt.md`. Never pass your chat history, earlier findings, or design defenses.
-- Save the sub-agent's verbatim output to `$S/round-NNN.md`.
+- Dispatch `independent-reviewer` (`top`) with `$S/reviewer-prompt-top.md`, `independent-reviewer-mid` (`mid`) with `$S/reviewer-prompt-mid.md`, and `independent-reviewer-fast` (`fast`) with `$S/reviewer-prompt-fast.md` in **brand-new empty contexts** (none sees the builder thread or the other reviewers' outputs).
+- Save each verbatim output to `$S/round-top.md`, `$S/round-mid.md`, and `$S/round-fast.md` (or `$S/round-NNN.md` for a single-agent tiny hotfix).
 
-**Step 3 — Verify read evidence before accepting the round:**
+**Step 3 — Verify all panel reports & synthesize for main-model adjudication:**
 
 ```bash
-python3 <skill-root>/scripts/prepare_review_subject.py --verify-report "$S/round-NNN.md"
-# exit 0: verified; exit 2: FAILED round (too short, refused reads, or no file citations)
+python3 <skill-root>/scripts/prepare_review_subject.py --verify-panel "$S"
+# exit 0: all 3 verified & writes $S/panel-synthesis.md (consensus + minority file index)
+# exit 2: FAILED panel (short report, refused reads, or missing file citations)
+# Single-report tiny fix: python3 <skill-root>/scripts/prepare_review_subject.py --verify-report "$S/round-NNN.md"
 ```
+
+**Step 4 — Main-model verification & refutation:** Open `$S/panel-synthesis.md` in `product-coordinator` (`top`) and verify **every** consensus (`3/3`, `2/3`) AND minority (`1/3`) finding directly against disk (`workflows/multi-tier-panels.md`). Never vote blindly.
 
 - **A short clean round is a failed round.** A genuinely empty round argues its way there over paragraphs, naming the files and flows it read, what it checked, and why it holds. `--verify-report` fails output under 800 characters with exit `2`.
 - **A round whose reviewer couldn't read is failed however long it is.** Refused reads ("blocked by policy", "could not open") without verified file reads invalidate the round.

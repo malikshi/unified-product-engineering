@@ -20,7 +20,7 @@ Keep briefs high-signal. Include only what the sub-agent needs to exercise judge
 - **Proof Required:** <exact checks/tests, state-matrix screenshots, friction log, or artifacts expected back>
 ```
 
-> **Exception (`independent-reviewer`):** Never use the builder brief template above for an unsteered independent review. Use `scripts/prepare_review_subject.py` with the neutral 5-part brief defined in `modules/ai-shipping/independent-review/MODULE.md` § Writing the brief.
+> **Exception (Independent Review Panel):** Never use the builder brief template above for unsteered reviews. Run `scripts/prepare_review_subject.py --panel` with the neutral 5-part brief (`modules/ai-shipping/independent-review/MODULE.md`) to produce isolated prompts for `independent-reviewer` (`top`), `-mid`, and `-fast`, then adjudicate all findings in `product-coordinator` (`workflows/multi-tier-panels.md`).
 
 ---
 
@@ -43,7 +43,7 @@ Every writing or verification sub-agent (`app-builder`, `test-verifier`, `harnes
   - <product objections, edge cases, or assumptions needing coordinator/owner ruling>
 ```
 
-Read-only reviewers (`independent-reviewer`, `security-perf-auditor`) use their strict evidence format (`Files & Flows Read` → ranked findings with `INTRODUCED`/`PRE-EXISTING`, trigger sequence, `file:line`, and concrete fix).
+Read-only panel workers (`independent-reviewer*`, `security-perf-auditor*`) use their strict evidence format (`Lens & Tier` → `Files & Flows Read` → ranked findings with `INTRODUCED`/`PRE-EXISTING`, trigger sequence, `file:line`, and concrete fix). `product-coordinator` validates every `3/3`, `2/3`, and `1/3` minority candidate against disk.
 
 ---
 

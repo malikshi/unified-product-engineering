@@ -1,25 +1,25 @@
 ---
 name: unified-product-engineering
-description: "Single-harness unified product engineering suite (1 skill + 8 native sub-agents + 3 workflow guides + 39 on-demand modules) for Command Code, Claude Code, Grok Build, Codex, OpenCode, and fx. Runs idea-to-production inside one CLI/harness with structured handoffs, worktree isolation, product strategy, SaaS stack (Next.js/Supabase/Clerk/MCP/embedded agents/UI design), truthful tests, parallel security/performance audits, fresh read-only independent reviews, and release gates."
+description: "Single-harness unified product engineering suite (1 skill + 13 native sub-agents with 3-tier top/mid/fast review & audit panels + 4 workflow guides + 39 on-demand modules) for Command Code, Claude Code, Grok Build, Codex, OpenCode, and fx. Runs idea-to-production inside one CLI/harness with structured handoffs, worktree isolation, 65-word product craft, SaaS stack, truthful tests, multi-tier static audits & independent reviews adjudicated by the main model, and release gates."
 license: MIT AND CC-BY-4.0
 metadata:
   maintainer: Ibnu Malik Al Kusaeri (malikshi)
   upstream_authors: Pawel Huryn (MIT), sorrycc (CC-BY-4.0)
   source: https://github.com/phuryn/product-engineering + https://github.com/sorrycc/product-words
-  agents: 8
+  agents: 13
   modules: 39
 ---
 
 # Unified Product Engineering
 
-Single-harness suite consolidating **39 modules** (including the 65-word `product-craft` behavioral vocabulary) behind **1 lean router**, **8 native sub-agents** (`agents/`), and **3 workflow guides** (`workflows/`), verified for **Command Code, Claude Code, Grok Build, Codex, OpenCode, and fx** (`workflows/harness-compatibility.md`, `HOW-TO-USE.md`, `WALKTHROUGH.md`).
+Single-harness suite consolidating **39 modules** (including the 65-word `product-craft` behavioral vocabulary) behind **1 lean router**, **13 native sub-agents** (`agents/`, including 3-tier `top`/`mid`/`fast` review & audit panels + `research-scout`), and **4 workflow guides** (`workflows/`), verified for **Command Code, Claude Code, Grok Build, Codex, OpenCode, and fx** (`workflows/harness-compatibility.md`, `HOW-TO-USE.md`, `WALKTHROUGH.md`).
 
 ## Operating Rules
 
 1. **Orchestrate in one harness:** Run primary work as `product-coordinator`. Follow `workflows/execution-pipelines.md` and dispatch only the specialist sub-agent(s) needed.
 2. **Load on demand:** Read only the matching `modules/<domain>/<module>/MODULE.md` (`<skill dir>`); open its local `references/*`, `receipts.md`, `templates/*`, or `scripts/*` only when instructed. Top-level scripts live at `<skill-root>/scripts/`.
 3. **Precision over vibes & structured handoffs:** Translate vague UX/product feelings into 3–5 concrete terms + numeric thresholds (`modules/product/product-craft/MODULE.md`) inside `workflows/handoff-contract.md`. Re-run touched tests on disk before accepting any claim.
-4. **Fresh read-only review gate:** Never clear code in the session that wrote it. Run `scripts/prepare_review_subject.py` outside the repo, spawn a fresh `independent-reviewer` with only `<scratch>/reviewer-prompt.md`, and verify with `--verify-report`.
+4. **3-tier read-only review & audit panels -> main-model verification:** Never clear code in the session that wrote it. Run `scripts/prepare_review_subject.py --panel` outside the repo, spawn `independent-reviewer` (`top`), `-mid`, and `-fast` in parallel with isolated lens prompts (and 3-tier `security-perf-auditor` panels for `ship-check`), run `--verify-panel`, then verify **every** `3/3`, `2/3`, and `1/3` minority finding against disk in `product-coordinator` (`workflows/multi-tier-panels.md`).
 5. **Worktree isolation & 2-strike recovery:** Check overlap and isolate concurrent `app-builder` writers via `scripts/worktree_manager.py`. After 2 failed fixes on the same bug, stop patching and diagnose root cause or escalate (`mid` → `top`).
 6. **Explicit-only (`*`):** Run `start-here`, `ship-check`, `handover`, `retro`, or `static-audit` only when requested (or `static-audit` inside `ship-check`).
 7. **Mandatory cross-triggers:** Any UI screen/mock → also load `ui-design` + `product-craft`. Any deploying push/release → load `release-gate` + fresh `independent-reviewer`.
@@ -28,10 +28,10 @@ Single-harness suite consolidating **39 modules** (including the 65-word `produc
 
 | Journey | Flow |
 |---|---|
-| **A. Idea → Release** | `product-strategist` → owner OK → `app-builder` + `test-verifier` → `independent-reviewer` → `release-gate` |
-| **B. Feature / Change** | Fast path (`product-coordinator` direct) or worktree `app-builder` → `test-verifier` → `independent-reviewer` |
-| **C. Bug Fix** | Failing test (`test-verifier`) → scoped fix (`app-builder`) → 2-strike diagnosis → short `independent-reviewer` |
-| **D. Pre-Ship (`ship-check`)** | Docs/context → correctness → parallel 2×`security-perf-auditor` → fresh `independent-reviewer` → packet |
+| **A. Idea → Release** | `research-scout` → `product-strategist` → owner OK → `app-builder` + `test-verifier` → 3-tier review panel → `release-gate` |
+| **B. Feature / Change** | Fast path (`product-coordinator`) or worktree `app-builder` → `test-verifier` → 3-tier review panel → coordinator verify |
+| **C. Bug Fix** | Failing test (`test-verifier`) → scoped fix (`app-builder`) → 2-strike diagnosis → review panel → coordinator verify |
+| **D. Pre-Ship (`ship-check`)** | Docs/context → correctness → 3-tier `security-perf-auditor` panels → 3-tier review panel → coordinator adjudicate → packet |
 
 ## Agents (`agents/`)
 
@@ -39,10 +39,15 @@ Single-harness suite consolidating **39 modules** (including the 65-word `produc
 |---|---|---|---|
 | `product-coordinator` | primary / `top` | Full (decisions, triage, merges, deploys, gates) | `agents/product-coordinator.md` |
 | `product-strategist` | subagent / `top` | Read/Write docs + Web (no Bash) | `agents/product-strategist.md` |
+| `research-scout` | subagent / `fast` | **Read + Web only** (parallel source gatherer) | `agents/research-scout.md` |
 | `app-builder` | subagent / `mid` | Scoped worktree Read/Write/Bash (no prod ops) | `agents/app-builder.md` |
 | `test-verifier` | subagent / `mid` | Tests, docs & local test suites | `agents/test-verifier.md` |
-| `independent-reviewer` | subagent / `top` | **Read-only** (`Read`, `Grep`, `Glob`), fresh | `agents/independent-reviewer.md` |
-| `security-perf-auditor` | subagent / `top` | **Read-only** (`Read`, `Grep`, `Glob`), parallel | `agents/security-perf-auditor.md` |
+| `independent-reviewer` | subagent / `top` | **Read-only** panel lead (adversarial/arch) | `agents/independent-reviewer.md` |
+| `independent-reviewer-mid` | subagent / `mid` | **Read-only** panel worker (flows/contracts) | `agents/independent-reviewer-mid.md` |
+| `independent-reviewer-fast` | subagent / `fast` | **Read-only** panel worker (surface/hygiene) | `agents/independent-reviewer-fast.md` |
+| `security-perf-auditor` | subagent / `top` | **Read-only** audit lead (threats/arch perf) | `agents/security-perf-auditor.md` |
+| `security-perf-auditor-mid` | subagent / `mid` | **Read-only** audit worker (routes/queries) | `agents/security-perf-auditor-mid.md` |
+| `security-perf-auditor-fast` | subagent / `fast` | **Read-only** audit worker (pattern sweep) | `agents/security-perf-auditor-fast.md` |
 | `harness-maintainer` | subagent / `mid` | `AGENTS.md`, hooks, handover, retro, shell | `agents/harness-maintainer.md` |
 | `work-editor` | subagent / `fast` | Draft prose + `check.py` | `agents/work-editor.md` |
 

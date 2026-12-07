@@ -1,6 +1,6 @@
 # unified-product-engineering (6-Harness Single-Skill & Sub-Agent Edition)
 
-Blends all **38 skills** from [phuryn/product-engineering](https://github.com/phuryn/product-engineering) (MIT License, Paweł Huryn) with the **65-word product craft vocabulary** (57 product words + 8 UI-leaking system words) from [sorrycc/product-words](https://github.com/sorrycc/product-words) (CC BY 4.0 © sorrycc) into **1 context-lean skill + 8 native sub-agents + 3 workflow guides + 39 on-demand modules** natively adapted for **Command Code, Claude Code, Grok Build, Codex, OpenCode, and fx (`fx.sh`)**.
+Blends all **38 skills** from [phuryn/product-engineering](https://github.com/phuryn/product-engineering) (MIT License, Paweł Huryn) with the **65-word product craft vocabulary** (57 product words + 8 UI-leaking system words) from [sorrycc/product-words](https://github.com/sorrycc/product-words) (CC BY 4.0 © sorrycc) into **1 context-lean skill + 13 native sub-agents (with 3-tier `top`/`mid`/`fast` review & audit panels) + 4 workflow guides + 39 on-demand modules** natively adapted for **Command Code, Claude Code, Grok Build, Codex, OpenCode, and fx (`fx.sh`)**.
 
 ## Supported Harnesses (`workflows/harness-compatibility.md`)
 
@@ -16,10 +16,10 @@ Blends all **38 skills** from [phuryn/product-engineering](https://github.com/ph
 
 ## What's Inside
 
-- **1 Lean Router (`SKILL.md`, ~9.7 KB):** Spends 1 skill slot across all 39 modules loaded strictly on demand.
+- **1 Lean Router (`SKILL.md`, ~10.8 KB):** Spends 1 skill slot across all 39 modules loaded strictly on demand.
 - **Blended Product Craft (`modules/product/product-craft/`):** Turns vague feelings ('smoother', 'cleaner') into verifiable behavioral acceptance criteria with numeric thresholds (`perceived latency <100ms`, `Doherty <400ms`, `CLS <0.1`, `frequency-gated motion`, `undo over confirm`, `complete state coverage`, `friction log`, `paper cuts`, `backoff with jitter`, `feature flag`), wired directly into `handoff-contract.md`, `execution-pipelines.md`, `ui-design`, and 6 sub-agents.
-- **8 Native Sub-Agents (`agents/*.md`):** `product-coordinator`, `product-strategist`, `app-builder`, `test-verifier`, `independent-reviewer` (strictly read-only), `security-perf-auditor` (strictly read-only, parallel), `harness-maintainer`, and `work-editor`.
-- **3 Workflow Guides (`workflows/`):** `execution-pipelines.md`, `handoff-contract.md`, and `harness-compatibility.md`.
+- **13 Native Sub-Agents (`agents/*.md`):** Single primary adjudicator (`product-coordinator`), 3-tier parallel review panel (`independent-reviewer`, `-mid`, `-fast`), 3-tier parallel static audit panel (`security-perf-auditor`, `-mid`, `-fast`), 2-tier discovery (`research-scout` → `product-strategist`), plus `app-builder` (worktree-parallel), `test-verifier`, `harness-maintainer`, and `work-editor`.
+- **4 Workflow Guides (`workflows/`):** `execution-pipelines.md`, `handoff-contract.md`, `multi-tier-panels.md`, and `harness-compatibility.md`.
 - **Operator Manual & Real Walkthrough:** [`HOW-TO-USE.md`](HOW-TO-USE.md) (quickstart, 6-harness invocation table, copy-paste prompt recipes, script reference, pitfalls) and [`WALKTHROUGH.md`](WALKTHROUGH.md) (end-to-end multi-tenant feature shipped in **Command Code**, from `start-here` and `product-craft` through parallel worktrees, fresh `independent-reviewer`, `ship-check`, `release-gate`, and `retro`).
 - **4 Verified Scripts (`scripts/`):** `install_single_harness.py`, `prepare_review_subject.py`, `worktree_manager.py`, and `validate_unified.py`.
 

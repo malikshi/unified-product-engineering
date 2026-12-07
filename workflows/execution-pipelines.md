@@ -8,7 +8,7 @@ Choose the pipeline that matches the user's request. Keep `product-coordinator` 
 
 1. **Orient (`product-coordinator`)**
    - Confirm repository ownership (`git rev-parse --show-prefix`) and current records.
-   - If starting from an unvalidated idea, dispatch `product-strategist` (`propose`, `market-segments`, `beachhead-segment`, `competitor-analysis`, `value-proposition`, `value-curve`, `growth-loops` as needed).
+   - If starting from an unvalidated idea, optionally fan out parallel `research-scout` (`fast`) workers to gather dated competitor/market facts, then dispatch `product-strategist` (`top`) to synthesize (`propose`, `market-segments`, `beachhead-segment`, `competitor-analysis`, `value-proposition`, `value-curve`, `growth-loops`).
    - `product-strategist` defines the one-sentence `job to be done`, target `time to value` (< 60s), `pit of success` / `sensible defaults`, and Kano must-haves + 1 delighter (`modules/product/product-craft/MODULE.md`).
    - If the proposal includes UI mocks, `product-strategist` must also load `modules/app-stack/ui-design/MODULE.md`.
    - **Gate:** Owner approves the proposal, key screens, and stage plan (`app-lifecycle`).
@@ -17,11 +17,11 @@ Choose the pipeline that matches the user's request. Keep `product-coordinator` 
    - For independent non-overlapping stages, check file overlap with `scripts/worktree_manager.py overlap`, create isolated worktrees with `scripts/worktree_manager.py create`, and run parallel `app-builder` sub-agents.
    - Merge into the integration branch in `product-coordinator`, then dispatch `test-verifier` (`test-harness`, `derive-tests`, `document-app`) to verify coverage and system docs.
    - **Gate:** `product-coordinator` re-runs the full local test/typecheck/build gate directly on disk.
-3. **Fresh Independent Review (`independent-reviewer`)**
-   - Generate the mechanical subject outside the repo with `scripts/prepare_review_subject.py`.
-   - Spawn a brand-new read-only `independent-reviewer` sub-agent (`top` tier / `high` effort) with **only** `<scratch>/reviewer-prompt.md`.
-   - Verify output with `scripts/prepare_review_subject.py --verify-report`.
-   - Triage every finding against disk (`independent-review` § Triage). Fix confirmed defects above Low (and any High/Critical of any age), pin a regression test for each, re-run gate, and spawn a fresh `independent-reviewer` round until clean.
+3. **Fresh 3-Tier Independent Review Panel (`top` + `mid` + `fast` -> Main-Model Verification)**
+   - Generate the mechanical subject and 3 lens prompts outside the repo with `scripts/prepare_review_subject.py --panel`.
+   - Spawn `independent-reviewer` (`top`), `independent-reviewer-mid` (`mid`), and `independent-reviewer-fast` (`fast`) in parallel in brand-new read-only contexts—each receiving only its own `reviewer-prompt-<tier>.md`.
+   - Verify all 3 outputs and generate `panel-synthesis.md` via `scripts/prepare_review_subject.py --verify-panel <scratch>`.
+   - `product-coordinator` (main `top` model) verifies **every** `3/3`, `2/3`, and `1/3` minority finding against actual code on disk (`workflows/multi-tier-panels.md`). Fix confirmed defects above Low (and any High/Critical of any age), pin a regression test for each, re-run gate, and run a fresh follow-up round until clean.
 4. **Release Gate (`product-coordinator`)**
    - Load `modules/ai-shipping/release-gate/MODULE.md` (+ `references/go-live.md` for first launch).
    - Run a new-user `friction log` (`modules/product/product-craft/references/friction-and-papercuts.md`) and preview/staging checks, order migrations, verify `/health`, monitoring (`uptime-monitoring`), and rollback path.
@@ -38,7 +38,7 @@ Select **Fast Path** or **Staged Path** based on diff size and risk:
 | Scope | Mechanical edit or small self-contained change (1–3 files, clear contract) | Multi-file feature, schema/auth change, or multiple subsystems |
 | Who builds | `product-coordinator` edits directly (don't pay brief overhead when brief ≈ diff) | Scoped `app-builder` sub-agent(s); use separate worktrees via `scripts/worktree_manager.py` when parallel |
 | Verification | `product-coordinator` runs touched tests + gate | `test-verifier` adds/updates tests & docs, then `product-coordinator` re-runs full gate |
-| Review | Short fresh `independent-reviewer` round before any deploying push | Full phase `independent-reviewer` series (narrowing diff after round 1) |
+| Review | Light panel (`top` + `fast`, or single `top`) before any deploying push | Full 3-tier panel (`top` + `mid` + `fast`) -> main-model verification (`workflows/multi-tier-panels.md`) |
 
 **Mandatory rules on both paths:**
 - Translate any vague UX/feel request into 3–5 verifiable terms + thresholds (`modules/product/product-craft/MODULE.md`) before coding.
@@ -74,12 +74,11 @@ Triggered explicitly when the user asks "is this safe to ship?", invokes `ship-c
    - Sync system docs (`document-app` + `shipping-artifacts`) and operating instructions (`agent-instructions`).
 3. **Correctness Pass (`independent-reviewer` in `code-review` mode)**
    - Run forced-probe correctness review fanned out over user/data flows, not files.
-4. **Parallel Static Audits (2 × `security-perf-auditor` in parallel)**
-   - Spawn two read-only `security-perf-auditor` instances concurrently:
-     - Instance 1: Security trust-boundary audit (`static-audit` § security + `intended-vs-implemented`).
-     - Instance 2: Performance audit (`static-audit` § performance + Group 8 UI-leaking system checks: `p99 tail latency`, `cold start`, `backpressure`, `debounce/throttle`, `backoff with jitter`).
-5. **Fresh Unsteered Review (`independent-reviewer`)**
-   - Run `scripts/prepare_review_subject.py` over `<last-release>..HEAD` (or `HEAD` before first release) + working tree.
-   - Spawn a brand-new `independent-reviewer` with zero priming from Steps 3–4; verify with `--verify-report`.
+4. **Parallel Multi-Tier Static Audits (`top` + `mid` + `fast` Security & Performance Panels)**
+   - Fan out the read-only `security-perf-auditor` (`top`), `security-perf-auditor-mid` (`mid`), and `security-perf-auditor-fast` (`fast`) workers in parallel for Security (`static-audit` § security + `intended-vs-implemented`) and Performance (`static-audit` § performance + Group 8 UI-leaking system checks: `p99 tail latency`, `cold start`, `backpressure`, `debounce/throttle`, `backoff with jitter`).
+   - `product-coordinator` deduplicates and verifies every finding against code on disk (`workflows/multi-tier-panels.md`).
+5. **Fresh Unsteered 3-Tier Independent Review Panel**
+   - Run `scripts/prepare_review_subject.py --panel` over `<last-release>..HEAD` (or `HEAD` before first release) + working tree.
+   - Spawn `independent-reviewer` (`top`), `independent-reviewer-mid` (`mid`), and `independent-reviewer-fast` (`fast`) in parallel with zero priming from Steps 3–4; verify with `--verify-panel`, then adjudicate every finding against disk in `product-coordinator`.
 6. **Coverage Map & Shipping Packet (`test-verifier` → `product-coordinator`)**
    - Update `tests.md` (`derive-tests`), compile the single reviewer-ready Shipping Packet, resolve all Launch Blockers, and hand to owner for go/no-go (`release-gate`).

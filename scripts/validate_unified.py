@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FORBIDDEN_FILES = {"agy.py", "claude_agent.py", "codex.py", "test_agy.py", "review.py", "karpathy_loop.py"}
-MAX_SKILL_MD_BYTES = 10_500
+MAX_SKILL_MD_BYTES = 12_000
 LEGACY_PLUGIN_RX = re.compile(
     r"(?:(?<!\w)/|\$)(?:product|ai-shipping|agent-teams|agent-harness|app-stack|work-humanizer):[a-z0-9-]+"
 )
@@ -86,8 +86,8 @@ def main() -> int:
             errors.append(f"Description exceeds 1024 chars: {len(desc_m.group(1))}")
 
     agent_files = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "agents").glob("*.md"))
-    if len(agent_files) != 8:
-        errors.append(f"Expected 8 agents in agents/, found {len(agent_files)}")
+    if len(agent_files) != 13:
+        errors.append(f"Expected 13 agents in agents/, found {len(agent_files)}")
     for af in agent_files:
         txt = (ROOT / af).read_text(encoding="utf-8")
         if not re.match(r"^---\n.*?\n---\n", txt, re.DOTALL):
@@ -100,6 +100,7 @@ def main() -> int:
         "workflows/execution-pipelines.md",
         "workflows/handoff-contract.md",
         "workflows/harness-compatibility.md",
+        "workflows/multi-tier-panels.md",
     ]
     if workflow_files != expected_workflows:
         errors.append(f"Expected workflows {expected_workflows}, found {workflow_files}")

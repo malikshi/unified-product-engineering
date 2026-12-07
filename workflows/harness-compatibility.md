@@ -1,6 +1,6 @@
 # Harness Compatibility Matrix (6 Single-Harness Targets)
 
-`unified-product-engineering` installs **1 skill slot** + **8 native sub-agents** adapted to the exact file layout and schema of each supported single CLI/harness. Run `scripts/install_single_harness.py --target <harness>` (or `--target all` / comma-separated list).
+`unified-product-engineering` installs **1 skill slot** + **13 native sub-agents** (including 3-tier `top`/`mid`/`fast` review & audit panels + `research-scout`) adapted to the exact file layout and schema of each supported single CLI/harness. Run `scripts/install_single_harness.py --target <harness>` (or `--target all` / comma-separated list).
 
 ## Directory & Agent Format Matrix
 
