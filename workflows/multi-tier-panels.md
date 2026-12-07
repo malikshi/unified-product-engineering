@@ -27,7 +27,12 @@ This guide defines **which agents use multi-tier panels, which must stay single-
 
 ```bash
 PREP=<skill-root>/scripts/prepare_review_subject.py
-python3 "$PREP"   --brief /tmp/review-001/brief.md   --cwd /path/to/repo   --subject origin/prod..HEAD   --out-dir /tmp/review-001   --panel
+python3 "$PREP" \
+  --brief /tmp/review-001/brief.md \
+  --cwd /path/to/repo \
+  --subject origin/prod..HEAD \
+  --out-dir /tmp/review-001 \
+  --panel
 ```
 
 This writes `/tmp/review-001/subject.md` once plus three independent, non-primed prompts:
@@ -43,6 +48,7 @@ Save each sub-agent's verbatim output to `round-top.md`, `round-mid.md`, and `ro
 
 ```bash
 python3 "$PREP" --verify-panel /tmp/review-001
+# Light 2-tier panel (small fixes / Round 2+): add `--tiers top,fast` to both `--panel` and `--verify-panel`
 ```
 
 - Fails loudly (`exit 2`) if any tier report is too short (`< 800` chars for `top`/`mid`, `< 500` chars for `fast`), matches read-refusal patterns, or cites zero repository files.

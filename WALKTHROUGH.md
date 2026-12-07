@@ -22,8 +22,15 @@ You maintain **PulseGate**, a Next.js + Supabase + Clerk multi-tenant SaaS app a
 From your project root (`/workspace/pulsegate`):
 
 ```bash
-unzip /path/to/unified-product-engineering-v12.zip -d /tmp/upe
-python3 /tmp/upe/unified-product-engineering/scripts/install_single_harness.py   --target commandcode   --scope project   --project-dir .   --model-top opus   --model-mid sonnet   --model-fast haiku   --emit-agents-snippet
+git clone https://github.com/malikshi/unified-product-engineering.git /tmp/unified-product-engineering
+python3 /tmp/unified-product-engineering/scripts/install_single_harness.py \
+  --target commandcode \
+  --scope project \
+  --project-dir . \
+  --model-top opus \
+  --model-mid sonnet \
+  --model-fast haiku \
+  --emit-agents-snippet
 ```
 
 This creates **1 skill slot** and **13 native Command Code sub-agents** (all 3 model tiers wired):
@@ -115,7 +122,7 @@ Instead of passing "snappy and safe" to `app-builder`, `product-coordinator` loa
 ```bash
 WT=.commandcode/skills/unified-product-engineering/scripts/worktree_manager.py
 python3 "$WT" create --repo . --name stage-keys-backend --base HEAD
-python3 "$WT" create --repo . --name stage-keys-ui      --base HEAD
+python3 "$WT" create --repo . --name stage-keys-ui --base HEAD
 ```
 
 Command Code dispatches two `app-builder` sub-agents (running on `--model-mid` with `reasoningEffort: medium`) using the structured `Task Brief` from `workflows/handoff-contract.md`:
@@ -261,9 +268,14 @@ Because code changed after Round 1, `product-coordinator` runs Round 2 narrowed 
 
 ```bash
 mkdir -p /tmp/review-002
-python3 "$PREP"   --brief /tmp/review-002/brief.md   --cwd .   --subject 9c4e2a1f8b7d..HEAD   --out-dir /tmp/review-002
-# Spawn fresh independent-reviewer -> save to /tmp/review-002/round-002.md
-python3 "$PREP" --verify-report /tmp/review-002/round-002.md
+python3 "$PREP" \
+  --brief /tmp/review-002/brief.md \
+  --cwd . \
+  --subject 9c4e2a1f8b7d..HEAD \
+  --out-dir /tmp/review-002 \
+  --panel --tiers top,fast
+# Spawn fresh independent-reviewer (top) + independent-reviewer-fast (fast) -> save round-top.md & round-fast.md
+python3 "$PREP" --verify-panel /tmp/review-002 --tiers top,fast
 # OK: Report verified (1185 chars, file evidence present, no read refusals).
 ```
 

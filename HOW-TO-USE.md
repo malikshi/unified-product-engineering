@@ -10,21 +10,23 @@ For a concrete, step-by-step example of shipping a real feature from prompt to p
 
 ### Step 1 — Install for your harness
 
-Unzip the package to a temporary folder and run `scripts/install_single_harness.py`:
+Clone the repository and run `scripts/install_single_harness.py`:
 
 ```bash
-unzip unified-product-engineering-v12.zip -d /tmp/upe
-INST=/tmp/upe/unified-product-engineering/scripts/install_single_harness.py
+git clone https://github.com/malikshi/unified-product-engineering.git /tmp/unified-product-engineering
+INST=/tmp/unified-product-engineering/scripts/install_single_harness.py
 
 # Command Code (project-local .commandcode/ — use --scope user for ~/.commandcode/)
-python3 "$INST" --target commandcode --scope project --project-dir /path/to/repo   --model-top <top-model> --model-mid <mid-model> --model-fast <fast-model>   --emit-agents-snippet
+python3 "$INST" --target commandcode --scope project --project-dir /path/to/repo \
+  --model-top <top-model> --model-mid <mid-model> --model-fast <fast-model> \
+  --emit-agents-snippet
 
 # Or install into any combination of supported harnesses (or `--target all`):
 # commandcode | claude | grok | codex | opencode | fx | generic
 python3 "$INST" --target commandcode,claude,opencode,fx --scope user --emit-agents-snippet
 ```
 
-> **Preview safely first:** Add `--dry-run` to inspect every destination path and rendered agent before writing a single file.
+> **Safe & reversible:** Add `--dry-run` to preview every destination path before writing, or `--uninstall` to cleanly remove only `unified-product-engineering` and its 13 managed agents (leaving your other custom agents untouched). The installer automatically injects each harness's resolved `Skill root` path into every rendered agent so fresh sub-agents always find `modules/`, `workflows/`, and `scripts/`.
 
 ### Step 2 — Wire your repository's `AGENTS.md`
 
@@ -133,6 +135,7 @@ Reconcile with git status and real disk evidence first so tomorrow's fresh sessi
 | `worktree_manager.py` | Isolate parallel `app-builder` / review checkouts & protect linked `node_modules` | `python3 scripts/worktree_manager.py create --repo . --name feat-ui --base HEAD`<br>`python3 scripts/worktree_manager.py overlap --repo . --base main --ref-a wt/feat-api --ref-b wt/feat-ui`<br>`python3 scripts/worktree_manager.py remove --repo . --path ../repo-feat-ui` |
 | `prepare_review_subject.py` | Build mechanical git subject + 3-tier lens prompts, verify reports & generate `panel-synthesis.md` | `python3 scripts/prepare_review_subject.py --brief /tmp/r1/brief.md --cwd . --subject origin/prod..HEAD --out-dir /tmp/r1 --panel`<br>`python3 scripts/prepare_review_subject.py --verify-panel /tmp/r1` |
 | `validate_unified.py` | Self-test router, agents, 39 modules, 65 craft terms, all 7 harness schemas, and Python syntax | `python3 scripts/validate_unified.py` |
+| `test_scripts.py` | Automated regression tests for installer safety, skill-root injection, review panel verification, and worktree guards | `python3 scripts/test_scripts.py` |
 
 ---
 
@@ -140,7 +143,7 @@ Reconcile with git status and real disk evidence first so tomorrow's fresh sessi
 
 1. **Letting the builder review its own code:** Never ask the same thread or `app-builder` session to clear its diff. Always use `prepare_review_subject.py` + a brand-new read-only `independent-reviewer`.
 2. **Putting review scratch files inside the git repo:** Always pass `--out-dir /tmp/review-NNN` (outside the repository) so `subject.md` and `round-NNN.md` are never accidentally committed or treated as untracked changes.
-3. **Accepting a short "LGTM" review:** A genuine clean review argues what files and flows it checked over >= 800 characters. Always run `--verify-report`; exit `2` means the round failed and must be rerun.
+3. **Accepting a short "LGTM" review:** A genuine clean review argues what files and flows it checked over >= 800 characters (`>= 500` for `fast`). Always run `--verify-panel` (or `--verify-report` for a single-agent hotfix); exit `2` means the round failed and must be rerun.
 4. **Two sub-agents editing one checkout simultaneously:** Always use `worktree_manager.py create` for parallel writers, and `worktree_manager.py remove` when tearing down so symlinked/junctioned `node_modules` cannot wipe your main checkout.
 5. **Bulk-loading modules:** Never ask an agent to "read all 39 modules." The entire point of this single-skill architecture is progressive disclosure—load only the 1–3 `MODULE.md` files that match the active step.
 6. **Symlinking into `~/.fx/skills/`:** `fx` ignores symlinks in `~/.fx/skills/`; always install with `install_single_harness.py` (which copies real files).

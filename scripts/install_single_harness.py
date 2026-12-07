@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""install_single_harness.py — Deploy unified-product-engineering + 13 native sub-agents.
+"""install_single_harness.py — Deploy or uninstall unified-product-engineering + 13 native sub-agents.
 
 Verified against latest official CLI/app docs (Dec 2026) for all 6 harnesses + generic:
   - commandcode : .commandcode/skills/ + .commandcode/agents/*.md
-                  (exact snake_case tool IDs: read_file, read_directory, grep, glob,
-                   edit_file, write_file, shell_command, run_command, web_search, web_fetch;
-                   disallowedTools; reasoningEffort)
+                  (canonical snake_case tool IDs, disallowedTools, reasoningEffort)
   - claude      : .claude/skills/ + .claude/agents/*.md
                   (PascalCase tools; disallowedTools with mcp__* on read-only panels;
-                   omitClaudeMd: true on independent-reviewer* for true unsteered isolation; effort)
+                   omitClaudeMd: true on independent-reviewer*; effort)
   - grok        : Terminal UI -> .grok/skills/ + .grok/agents/*.md
                   Agents Window / Cloud -> --grok-surface agents-window (or `both`) writes
                   .cursor/skills/ + .cursor/agents/*.md
@@ -31,6 +29,9 @@ Examples:
 
   # Grok Build both Terminal UI (.grok/) and Agents Window (.cursor/):
   python3 scripts/install_single_harness.py --target grok --grok-surface both --scope project --project-dir .
+
+  # Cleanly remove ONLY unified-product-engineering + its 13 managed agents:
+  python3 scripts/install_single_harness.py --target commandcode --scope project --project-dir . --uninstall
 """
 from __future__ import annotations
 
@@ -39,11 +40,35 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 ALL_HARNESSES = ("commandcode", "claude", "grok", "codex", "opencode", "fx")
 VALID_TARGETS = (*ALL_HARNESSES, "generic")
+
+COPY_IGNORE_PATTERNS = (
+    "__pycache__",
+    "*.pyc",
+    "*.pyo",
+    ".pytest_cache",
+    ".git",
+    ".DS_Store",
+    "Thumbs.db",
+    ".env",
+    ".env.*",
+    "*.local",
+    "reports",
+    "tmp",
+    ".commandcode",
+    ".claude",
+    ".grok",
+    ".cursor",
+    ".codex",
+    ".opencode",
+    ".fx",
+    ".agents",
+)
 
 INDEPENDENT_REVIEWER_AGENTS = {
     "independent-reviewer",
@@ -58,7 +83,6 @@ READONLY_AGENTS = INDEPENDENT_REVIEWER_AGENTS | {
 
 # Exact canonical snake_case tool IDs for Command Code (commandcode.ai/docs/agents & /permissions)
 COMMANDCODE_TOOLS_BY_AGENT: dict[str, tuple[str | list[str], list[str]]] = {
-    # agent_name: (tools_allowlist_or_star, disallowed_tools)
     "product-coordinator": ("*", []),
     "product-strategist": (
         ["read_file", "read_directory", "grep", "glob", "write_file", "edit_file", "web_search", "web_fetch"],
@@ -81,7 +105,7 @@ COMMANDCODE_TOOLS_BY_AGENT: dict[str, tuple[str | list[str], list[str]]] = {
         ["agent"],
     ),
     "work-editor": (
-        ["read_file", "edit_file", "write_file", "shell_command"],
+        ["read_file", "read_directory", "grep", "glob", "edit_file", "write_file", "shell_command"],
         ["web_search", "web_fetch", "agent"],
     ),
 }
@@ -110,7 +134,7 @@ FX_TOOLS_BY_AGENT: dict[str, tuple[list[str], list[str] | None]] = {
     "security-perf-auditor": (["read_file", "grep_files", "glob_files", "read_tool_result", "skill"], []),
     "security-perf-auditor-mid": (["read_file", "grep_files", "glob_files", "read_tool_result", "skill"], []),
     "security-perf-auditor-fast": (["read_file", "grep_files", "glob_files", "read_tool_result", "skill"], []),
-    "work-editor": (["read_file", "edit_file", "write_file", "shell", "skill"], []),
+    "work-editor": (["read_file", "grep_files", "glob_files", "edit_file", "write_file", "shell", "skill"], []),
 }
 
 
@@ -132,16 +156,102 @@ def parse_agent(path: Path) -> tuple[dict[str, str], str]:
 
 
 def yaml_escape(val: str) -> str:
-    return val.replace("\\", "\\\\").replace('"', '\\"')
+    return (
+        val.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\r", "\\r")
+        .replace("\n", "\\n")
+        .replace("\t", "\\t")
+    )
 
 
 def toml_escape_basic(val: str) -> str:
-    return val.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    return (
+        val.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\r", "\\r")
+        .replace("\n", "\\n")
+        .replace("\t", "\\t")
+    )
 
 
 def toml_escape_multiline(val: str) -> str:
-    escaped = val.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+    escaped = val.replace("\r\n", "\n").replace("\r", "\n").replace("\\", "\\\\")
+    escaped = re.sub(r'"{3,}', lambda m: '\\"' * len(m.group(0)), escaped)
+    escaped = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", lambda m: f"\\u{ord(m.group(0)):04x}", escaped)
     return escaped.rstrip() + "\n"
+
+
+def _is_relative_to(child: Path, parent: Path) -> bool:
+    try:
+        child.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def format_skill_root_display(skill_dst: Path, scope: str, project_dir: Path, home_dir: Path) -> str:
+    """Return a portable display path for agents (repo-relative for project, ~/... for user)."""
+    if scope == "project":
+        try:
+            return skill_dst.resolve().relative_to(project_dir.resolve()).as_posix()
+        except ValueError:
+            return skill_dst.resolve().as_posix()
+    try:
+        rel_home = skill_dst.resolve().relative_to(home_dir.resolve()).as_posix()
+        return f"~/{rel_home}"
+    except ValueError:
+        return skill_dst.resolve().as_posix()
+
+
+def inject_skill_root(body: str, skill_root_display: str | None) -> str:
+    """Inject resolved skill root header and substitute `<skill-root>` so fresh sub-agents never hit ENOENT."""
+    if not skill_root_display:
+        return body
+    resolved_body = body.replace("<skill-root>", skill_root_display)
+    header = (
+        f"> **Skill root:** `{skill_root_display}` — resolve all `modules/...`, `workflows/...`, "
+        "and `scripts/...` paths below relative to this directory.\n\n"
+    )
+    return header + resolved_body.lstrip("\n")
+
+
+def safe_copy_skill(src: Path, dst: Path) -> str:
+    """Safely copy skill package from src to dst without self-deletion or nested .git leakage.
+
+    Returns status string: 'skipped-self' or 'copied'.
+    """
+    src_res = src.resolve()
+    dst_res = dst.resolve()
+
+    if src_res == dst_res:
+        return "skipped-self"
+
+    if _is_relative_to(src_res, dst_res):
+        raise RuntimeError(
+            f"Refusing to overwrite destination {dst_res} because source package {src_res} is inside it."
+        )
+
+    dst_res.parent.mkdir(parents=True, exist_ok=True)
+    # If dst is inside src (e.g., installing project-local inside cloned repo), stage in system temp
+    # so the staging dir itself is never walked by copytree.
+    stage_base = None if _is_relative_to(dst_res, src_res) else str(dst_res.parent)
+    stage_parent = Path(tempfile.mkdtemp(prefix=".upe-stage-", dir=stage_base))
+    stage_dir = stage_parent / dst_res.name
+    try:
+        shutil.copytree(
+            src_res,
+            stage_dir,
+            symlinks=False,
+            ignore=shutil.ignore_patterns(*COPY_IGNORE_PATTERNS),
+        )
+        if dst_res.exists():
+            shutil.rmtree(dst_res)
+        shutil.move(str(stage_dir), str(dst_res))
+    finally:
+        if stage_parent.exists():
+            shutil.rmtree(stage_parent, ignore_errors=True)
+    return "copied"
 
 
 def render_agent_artifacts(
@@ -149,6 +259,7 @@ def render_agent_artifacts(
     body: str,
     target: str,
     tier_models: dict[str, str | None],
+    skill_root_display: str | None = None,
 ) -> list[tuple[str, str]]:
     name = fm["name"]
     desc = fm["description"]
@@ -160,6 +271,7 @@ def render_agent_artifacts(
     disallowed_list = [t.strip() for t in fm.get("disallowedTools", "").split(",") if t.strip()]
     is_readonly = name in READONLY_AGENTS
     is_independent_reviewer = name in INDEPENDENT_REVIEWER_AGENTS
+    final_body = inject_skill_root(body, skill_root_display)
 
     if target == "claude":
         cc_disallowed = list(disallowed_list)
@@ -181,7 +293,7 @@ def render_agent_artifacts(
         if is_independent_reviewer:
             lines.append("omitClaudeMd: true")
         lines.append("---")
-        return [(f"{name}.md", "\n".join(lines) + "\n\n" + body)]
+        return [(f"{name}.md", "\n".join(lines) + "\n\n" + final_body)]
 
     if target == "commandcode":
         cc_tools, cc_deny = (
@@ -205,7 +317,7 @@ def render_agent_artifacts(
         if effort:
             lines.append(f"reasoningEffort: {effort}")
         lines.append("---")
-        return [(f"{name}.md", "\n".join(lines) + "\n\n" + body)]
+        return [(f"{name}.md", "\n".join(lines) + "\n\n" + final_body)]
 
     if target == "grok":
         lines = [
@@ -221,7 +333,7 @@ def render_agent_artifacts(
         if disallowed_list:
             lines.append(f"disallowedTools: {', '.join(disallowed_list)}")
         lines.append("---")
-        return [(f"{name}.md", "\n".join(lines) + "\n\n" + body)]
+        return [(f"{name}.md", "\n".join(lines) + "\n\n" + final_body)]
 
     if target == "codex":
         sandbox = "read-only" if (is_readonly or name == "research-scout") else "workspace-write"
@@ -235,7 +347,7 @@ def render_agent_artifacts(
             lines.append(f'model_reasoning_effort = "{toml_escape_basic(effort)}"')
         lines.append(f'sandbox_mode = "{sandbox}"')
         lines.append('developer_instructions = """')
-        lines.append(toml_escape_multiline(body).rstrip("\n"))
+        lines.append(toml_escape_multiline(final_body).rstrip("\n"))
         lines.append('"""')
         return [(f"{name}.toml", "\n".join(lines) + "\n")]
 
@@ -245,8 +357,6 @@ def render_agent_artifacts(
         allow_web = ("WebSearch" in tools_list or "WebFetch" in tools_list) and not is_readonly
         allow_subagent = (name == "product-coordinator")
 
-        # Keep strictly schema-valid OpenCode keys (NO `name:`, NO legacy `tools:` map)
-        # so OpenCode 2.x never swallows permissions into request.body.
         lines = [
             "---",
             f'description: "{yaml_escape(desc)}"',
@@ -255,10 +365,9 @@ def render_agent_artifacts(
         if model:
             lines.append(f"model: {model}")
 
-        # Native OpenCode 2.0 `permissions:` array (strict schema-only keys)
         rules: list[tuple[str, str, str]] = []
         if name == "product-coordinator":
-            rules = []  # primary orchestrator keeps full permissions
+            rules = []
         elif is_readonly:
             rules = [
                 ("*", "*", "deny"),
@@ -286,7 +395,7 @@ def render_agent_artifacts(
                 lines.append(f'    effect: "{eff}"')
 
         lines.append("---")
-        return [(f"{name}.md", "\n".join(lines) + "\n\n" + body)]
+        return [(f"{name}.md", "\n".join(lines) + "\n\n" + final_body)]
 
     if target == "fx":
         fx_tools, fx_mcp = FX_TOOLS_BY_AGENT.get(
@@ -306,10 +415,9 @@ def render_agent_artifacts(
             profile["effort"] = effort
         return [
             (f"{name}/profile.json", json.dumps(profile, indent=2) + "\n"),
-            (f"{name}/prompt.md", body),
+            (f"{name}/prompt.md", final_body),
         ]
 
-    # generic portable format
     lines = [
         "---",
         f"name: {name}",
@@ -328,7 +436,7 @@ def render_agent_artifacts(
     if fm.get("isolation"):
         lines.append(f"isolation: {fm['isolation']}")
     lines.append("---")
-    return [(f"{name}.md", "\n".join(lines) + "\n\n" + body)]
+    return [(f"{name}.md", "\n".join(lines) + "\n\n" + final_body)]
 
 
 def resolve_install_targets(
@@ -338,7 +446,6 @@ def resolve_install_targets(
     home_dir: Path,
     grok_surface: str = "terminal",
 ) -> list[tuple[str, Path, Path]]:
-    """Return list of (label, skill_dst, agents_dst) pairs for the target."""
     if target == "commandcode":
         base = (project_dir / ".commandcode") if scope == "project" else (home_dir / ".commandcode")
         return [("commandcode", base / "skills" / "unified-product-engineering", base / "agents")]
@@ -355,8 +462,6 @@ def resolve_install_targets(
             out.append(("grok-agents-window", base / "skills" / "unified-product-engineering", base / "agents"))
         return out
     if target == "codex":
-        # Latest Codex CLI docs: skills live in .agents/skills ($CWD/.agents/skills or $HOME/.agents/skills);
-        # custom subagents live in .codex/agents/*.toml (~/.codex/agents/*.toml).
         skills_base = (project_dir / ".agents") if scope == "project" else (home_dir / ".agents")
         agents_base = (project_dir / ".codex") if scope == "project" else (home_dir / ".codex")
         return [("codex", skills_base / "skills" / "unified-product-engineering", agents_base / "agents")]
@@ -394,8 +499,11 @@ def parse_targets(raw: str) -> list[str]:
     return out
 
 
-AGENTS_SNIPPET = """## Product Engineering Workflow Router (`unified-product-engineering`)
+def render_agents_snippet(skill_roots: list[str]) -> str:
+    roots_line = ", ".join(f"`{r}`" for r in skill_roots) if skill_roots else "`<skill-root>`"
+    return f"""## Product Engineering Workflow Router (`unified-product-engineering`)
 
+Skill root: {roots_line} (resolve `modules/...`, `workflows/...`, and `scripts/...` here).
 Delegate to the installed specialist sub-agents instead of doing everything in one thread.
 Specify UI and product requirements with concrete terms and numeric thresholds (`modules/product/product-craft/MODULE.md`), never "smoother" or "easier to use".
 
@@ -409,13 +517,58 @@ Specify UI and product requirements with concrete terms and numeric thresholds (
 | Tests, coverage map, system docs | `test-verifier` (`mid`) | `modules/ai-shipping/<module>/MODULE.md` |
 | Any deploying push or release | 3-tier `independent-reviewer` (`top`/`mid`/`fast`) → `product-coordinator` verify | `scripts/prepare_review_subject.py --panel` + `release-gate` |
 | Full pre-ship audit *(explicit)* | `product-coordinator` + 3-tier `security-perf-auditor` & review panels | `modules/ai-shipping/ship-check/MODULE.md` |
-| Handover or setup retro *(explicit)* | `harness-maintainer` | `handover` / `retro` |
-"""
+| Handover or setup retro *(explicit)* | `harness-maintainer` | `handover` / `retro` |"""
+
+
+def uninstall_target(
+    label: str,
+    target: str,
+    skill_dst: Path,
+    agents_dst: Path,
+    managed_names: list[str],
+    dry_run: bool,
+) -> None:
+    """Safely remove ONLY our skill folder and ONLY our 13 managed agent artifacts."""
+    skill_res = skill_dst.resolve()
+    pkg_res = PACKAGE_ROOT.resolve()
+    removed_agents = 0
+
+    for name in managed_names:
+        if target == "fx":
+            cand = agents_dst / name
+            if cand.is_dir():
+                if dry_run:
+                    print(f"[DRY RUN] Would remove agent dir -> {cand}")
+                else:
+                    shutil.rmtree(cand)
+                removed_agents += 1
+        else:
+            ext = ".toml" if target == "codex" else ".md"
+            cand = agents_dst / f"{name}{ext}"
+            if cand.is_file() or cand.is_symlink():
+                if dry_run:
+                    print(f"[DRY RUN] Would remove agent file -> {cand}")
+                else:
+                    cand.unlink()
+                removed_agents += 1
+
+    skill_status = "not present"
+    if skill_res == pkg_res:
+        skill_status = "skipped (currently executing from this directory; remove manually)"
+    elif skill_res.exists():
+        if dry_run:
+            skill_status = f"would remove {skill_res}"
+        else:
+            shutil.rmtree(skill_res)
+            skill_status = f"removed {skill_res}"
+
+    prefix = "[DRY RUN] " if dry_run else ""
+    print(f"{prefix}Uninstalled target={label}: skill={skill_status}, managed_agents_removed={removed_agents}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Install unified-product-engineering skill and 13 native sub-agents across harnesses."
+        description="Install or uninstall unified-product-engineering skill and 13 native sub-agents across harnesses."
     )
     parser.add_argument(
         "--target",
@@ -434,7 +587,8 @@ def main() -> int:
         default="terminal",
         help="Grok Build surface: terminal (.grok/), agents-window (.cursor/), or both.",
     )
-    parser.add_argument("--dry-run", action="store_true", help="Preview installation paths without writing files")
+    parser.add_argument("--uninstall", action="store_true", help="Remove ONLY our skill folder and 13 managed agent files")
+    parser.add_argument("--dry-run", action="store_true", help="Preview installation/uninstallation without writing files")
     parser.add_argument("--emit-agents-snippet", action="store_true", help="Print compact AGENTS.md router snippet")
     args = parser.parse_args()
 
@@ -448,35 +602,53 @@ def main() -> int:
     home_dir = args.home_dir.resolve()
     tier_models = {"top": args.model_top, "mid": args.model_mid, "fast": args.model_fast}
     src_agents = sorted((PACKAGE_ROOT / "agents").glob("*.md"))
+    parsed_agents = [parse_agent(sa) for sa in src_agents]
+    managed_names = [fm["name"] for fm, _ in parsed_agents]
+
+    if args.uninstall:
+        for target in targets:
+            for label, skill_dst, agents_dst in resolve_install_targets(
+                target, args.scope, project_dir, home_dir, grok_surface=args.grok_surface
+            ):
+                uninstall_target(label, target, skill_dst, agents_dst, managed_names, dry_run=args.dry_run)
+        return 0
 
     copied_skills: set[Path] = set()
+    snippet_roots: list[str] = []
 
     for target in targets:
-        planned: list[tuple[str, str]] = []
-        for sa in src_agents:
-            fm, body = parse_agent(sa)
-            planned.extend(render_agent_artifacts(fm, body, target, tier_models))
-
         for label, skill_dst, agents_dst in resolve_install_targets(
             target, args.scope, project_dir, home_dir, grok_surface=args.grok_surface
         ):
+            skill_display = format_skill_root_display(skill_dst, args.scope, project_dir, home_dir)
+            if skill_display not in snippet_roots:
+                snippet_roots.append(skill_display)
+
+            planned: list[tuple[str, str]] = []
+            for fm, body in parsed_agents:
+                planned.extend(
+                    render_agent_artifacts(
+                        fm, body, target, tier_models, skill_root_display=skill_display
+                    )
+                )
+
             if args.dry_run:
                 print(f"[DRY RUN] target={label} scope={args.scope}")
-                print(f"  Skill  -> {skill_dst}")
+                print(f"  Skill  -> {skill_dst} (agent skill_root={skill_display})")
                 print(f"  Agents -> {agents_dst} ({len(planned)} file(s): {', '.join(p for p, _ in planned)})")
                 continue
 
-            if skill_dst not in copied_skills:
-                if skill_dst.exists():
-                    shutil.rmtree(skill_dst)
-                skill_dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(
-                    PACKAGE_ROOT,
-                    skill_dst,
-                    symlinks=False,
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-                )
-                copied_skills.add(skill_dst)
+            skill_note = ""
+            skill_dst_res = skill_dst.resolve()
+            if skill_dst_res not in copied_skills:
+                try:
+                    status = safe_copy_skill(PACKAGE_ROOT, skill_dst)
+                except RuntimeError as exc:
+                    print(f"ERROR: {exc}", file=sys.stderr)
+                    return 1
+                copied_skills.add(skill_dst_res)
+                if status == "skipped-self":
+                    skill_note = " (already at destination; refreshed agents only)"
 
             agents_dst.mkdir(parents=True, exist_ok=True)
             for rel_out, content in planned:
@@ -485,11 +657,11 @@ def main() -> int:
                 out_path.write_text(content, encoding="utf-8", newline="\n")
 
             print(f"Installed target={label} (scope={args.scope}):")
-            print(f"  Skill:  {skill_dst}")
-            print(f"  Agents: {agents_dst} ({len(planned)} file(s))")
+            print(f"  Skill:  {skill_dst}{skill_note}")
+            print(f"  Agents: {agents_dst} ({len(planned)} file(s), skill_root={skill_display})")
 
     if args.emit_agents_snippet:
-        print("\n" + AGENTS_SNIPPET.strip())
+        print("\n" + render_agents_snippet(snippet_roots))
     return 0
 
 

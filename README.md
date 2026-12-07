@@ -21,7 +21,7 @@ Blends all **38 skills** from [phuryn/product-engineering](https://github.com/ph
 - **13 Native Sub-Agents (`agents/*.md`):** Single primary adjudicator (`product-coordinator`), 3-tier parallel review panel (`independent-reviewer`, `-mid`, `-fast`), 3-tier parallel static audit panel (`security-perf-auditor`, `-mid`, `-fast`), 2-tier discovery (`research-scout` → `product-strategist`), plus `app-builder` (worktree-parallel), `test-verifier`, `harness-maintainer`, and `work-editor`.
 - **4 Workflow Guides (`workflows/`):** `execution-pipelines.md`, `handoff-contract.md`, `multi-tier-panels.md`, and `harness-compatibility.md`.
 - **Operator Manual & Real Walkthrough:** [`HOW-TO-USE.md`](HOW-TO-USE.md) (quickstart, 6-harness invocation table, copy-paste prompt recipes, script reference, pitfalls) and [`WALKTHROUGH.md`](WALKTHROUGH.md) (end-to-end multi-tenant feature shipped in **Command Code**, from `start-here` and `product-craft` through parallel worktrees, fresh `independent-reviewer`, `ship-check`, `release-gate`, and `retro`).
-- **4 Verified Scripts (`scripts/`):** `install_single_harness.py`, `prepare_review_subject.py`, `worktree_manager.py`, and `validate_unified.py`.
+- **5 Verified Scripts (`scripts/`):** `install_single_harness.py` (with automatic per-harness `Skill root` injection & `--uninstall`), `prepare_review_subject.py`, `worktree_manager.py`, `validate_unified.py`, and `test_scripts.py`.
 
 ## Quick Install
 
@@ -45,6 +45,7 @@ python3 "$INST" --target claude,grok,codex --scope user --dry-run
 
 ```bash
 python3 scripts/validate_unified.py
+python3 scripts/test_scripts.py
 ```
 
 ## License & Attribution

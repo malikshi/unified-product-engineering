@@ -55,7 +55,7 @@ Single-harness suite consolidating **39 modules** (including the 65-word `produc
 
 | Module | Agent | Trigger | Path |
 |---|---|---|---|
-| `start-here``*` | `product-coordinator` | Orient work & next lifecycle step | `modules/product/start-here/MODULE.md` |
+| `start-here` `*` | `product-coordinator` | Orient work & next lifecycle step | `modules/product/start-here/MODULE.md` |
 | `product-craft` | `product-coordinator` | 65 verifiable UX/product/system terms, thresholds, friction logs & state matrix | `modules/product/product-craft/MODULE.md` |
 | `propose` | `product-strategist` | Research idea; sourced proposal + key screens | `modules/product/propose/MODULE.md` |
 | `market-segments` | `product-strategist` | 3–5 customer segments, jobs, pains & fit | `modules/product/market-segments/MODULE.md` |
@@ -76,12 +76,12 @@ Single-harness suite consolidating **39 modules** (including the 65-word `produc
 | `product-analytics` | `app-builder` | Cookieless Clarity/PostHog analytics & read-back | `modules/app-stack/product-analytics/MODULE.md` |
 | `uptime-monitoring` | `app-builder` | `/health`, multi-region probes, heartbeats & alerts | `modules/app-stack/uptime-monitoring/MODULE.md` |
 | `legal-pages` | `app-builder` | Code-backed privacy/terms/consent held by tests | `modules/app-stack/legal-pages/MODULE.md` |
-| `ship-check``*` | `product-coordinator` | Full pre-ship sequence + shipping packet | `modules/ai-shipping/ship-check/MODULE.md` |
+| `ship-check` `*` | `product-coordinator` | Full pre-ship sequence + shipping packet | `modules/ai-shipping/ship-check/MODULE.md` |
 | `release-gate` | `product-coordinator` | Pre-push/deploy gate, preview, promote & rollback | `modules/ai-shipping/release-gate/MODULE.md` |
 | `independent-review` | `independent-reviewer` | Fresh read-only review + triage before deploy/release | `modules/ai-shipping/independent-review/MODULE.md` |
 | `code-review` | `independent-reviewer` | Correctness-first review with forced probes | `modules/ai-shipping/code-review/MODULE.md` |
 | `intended-vs-implemented` | `independent-reviewer` | Audit code vs documented specs & roles | `modules/ai-shipping/intended-vs-implemented/MODULE.md` |
-| `static-audit``*` | `security-perf-auditor` | Parallel static security & performance audits | `modules/ai-shipping/static-audit/MODULE.md` |
+| `static-audit` `*` | `security-perf-auditor` | Parallel static security & performance audits | `modules/ai-shipping/static-audit/MODULE.md` |
 | `test-harness` | `test-verifier` | Truthful tests, boundary fakes & regression rules | `modules/ai-shipping/test-harness/MODULE.md` |
 | `derive-tests` | `test-verifier` | Coverage map (`tests.md`) & missing tests | `modules/ai-shipping/derive-tests/MODULE.md` |
 | `document-app` | `test-verifier` | Write or check system docs from code | `modules/ai-shipping/document-app/MODULE.md` |
@@ -90,7 +90,7 @@ Single-harness suite consolidating **39 modules** (including the 65-word `produc
 | `agent-instructions` | `harness-maintainer` | Budgeted `AGENTS.md`/`CLAUDE.md` routers | `modules/agent-harness/agent-instructions/MODULE.md` |
 | `guardrail-hooks` | `harness-maintainer` | Turn repeated rule breaks into hooks or scripts | `modules/agent-harness/guardrail-hooks/MODULE.md` |
 | `flight-deck` | `harness-maintainer` | Compaction-proof status & owner page | `modules/agent-harness/flight-deck/MODULE.md` |
-| `handover``*` | `harness-maintainer` | Disk-reconciled handover for a fresh session | `modules/agent-harness/handover/MODULE.md` |
-| `retro``*` | `harness-maintainer` | Turn session friction into a verified setup fix | `modules/agent-harness/retro/MODULE.md` |
+| `handover` `*` | `harness-maintainer` | Disk-reconciled handover for a fresh session | `modules/agent-harness/handover/MODULE.md` |
+| `retro` `*` | `harness-maintainer` | Turn session friction into a verified setup fix | `modules/agent-harness/retro/MODULE.md` |
 | `windows-agent-shell` | `harness-maintainer` | Git Bash paths, PowerShell quoting & CRLF fixes | `modules/agent-harness/windows-agent-shell/MODULE.md` |
 | `work-humanizer` | `work-editor` | Humanize AI-sounding prose (`check.py`) | `modules/work-humanizer/work-humanizer/MODULE.md` |

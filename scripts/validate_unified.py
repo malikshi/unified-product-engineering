@@ -127,6 +127,7 @@ def main() -> int:
         "THIRD_PARTY_NOTICES.md",
         "modules/product/product-craft/LICENSE",
         ".gitignore",
+        "scripts/test_scripts.py",
     ):
         if not (ROOT / doc).is_file():
             errors.append(f"Missing required repo/license file: {doc}")
@@ -193,6 +194,15 @@ def main() -> int:
             if LEGACY_PLUGIN_RX.search(txt):
                 errors.append(f"Legacy plugin:skill syntax found in {p.relative_to(ROOT)}")
 
+
+    # 6b. Catch swallowed shell backslash-newlines (`   --`) and double-backtick glitches in top-level/workflow docs
+    for doc in ("SKILL.md", "README.md", "HOW-TO-USE.md", "WALKTHROUGH.md", *expected_workflows):
+        dtxt = (ROOT / doc).read_text(encoding="utf-8")
+        if "   --" in dtxt:
+            errors.append(f"{doc}: found swallowed backslash-newline (`   --`); fix multiline shell command")
+        if "``*" in dtxt:
+            errors.append(f"{doc}: found glued double-backtick (` ``* `); insert space before `*`")
+
     op_txt = (ROOT / "modules/ai-shipping/independent-review/references/overlapping-phases.md").read_text(encoding="utf-8")
     if "scripts/review.py" in op_txt:
         errors.append("Stale scripts/review.py reference remains in overlapping-phases.md")
@@ -208,7 +218,13 @@ def main() -> int:
         for af in agent_files:
             fm, body = inst_mod.parse_agent(ROOT / af)
             name = fm["name"]
-            artifacts = inst_mod.render_agent_artifacts(fm, body, target, tier_models)
+            sample_root = f".{target}/skills/unified-product-engineering"
+            artifacts = inst_mod.render_agent_artifacts(fm, body, target, tier_models, skill_root_display=sample_root)
+            body_blob = "\n".join(c for _, c in artifacts)
+            if f"**Skill root:** `{sample_root}`" not in body_blob:
+                errors.append(f"{target}/{name}: missing injected Skill root header")
+            if "<skill-root>" in body_blob:
+                errors.append(f"{target}/{name}: unreplaced <skill-root> placeholder remained")
             if target == "codex":
                 if len(artifacts) != 1 or not artifacts[0][0].endswith(".toml"):
                     errors.append(f"codex/{name}: expected single .toml artifact")

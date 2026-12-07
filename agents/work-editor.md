@@ -4,7 +4,7 @@ description: "Humanizing editor for work writing. Rewrites AI-sounding memos, PR
 mode: subagent
 model_tier: fast
 effort: low
-tools: Read, Edit, Write, Bash
+tools: Read, Grep, Glob, Edit, Write, Bash
 disallowedTools: Agent, WebSearch, WebFetch
 isolation: fresh-subagent
 ---

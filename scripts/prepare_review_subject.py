@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""prepare_review_subject.py — Single-harness mechanical subject, 3-tier panel & verifier.
+"""prepare_review_subject.py — Single-harness mechanical subject, multi-tier panel & verifier.
 
 Builds a mechanical git review subject + neutral prompt(s) for fresh, strictly
 read-only independent review sub-agents inside one CLI/harness, reports diff
-budget telemetry, verifies single or 3-tier panel reports against silent-failure
+budget telemetry, verifies single or multi-tier panel reports against silent-failure
 checks, and synthesizes consensus vs minority file citations for main-model
 (`product-coordinator`) disk verification & refutation.
 
@@ -16,12 +16,11 @@ Usage:
        --out-dir /tmp/review-001 \
        --panel
 
-     (Omit --panel to emit only base reviewer-prompt.md for a tiny single-agent fix.
-      Use --subject HEAD when nothing has been released yet.)
+     (Use --tiers top,fast with --panel / --verify-panel for a 2-tier light panel
+      on small fixes or Round 2+. Use --subject HEAD when nothing is released yet.)
 
-  2. Verify all 3 tier reports (round-top.md, round-mid.md, round-fast.md) and
-     generate panel-synthesis.md for main-model adjudication:
-     python3 scripts/prepare_review_subject.py --verify-panel /tmp/review-001
+  2. Verify panel reports (round-{tier}.md) and generate panel-synthesis.md:
+     python3 scripts/prepare_review_subject.py --verify-panel /tmp/review-001 [--tiers top,mid,fast]
 
   3. Verify a single reviewer report:
      python3 scripts/prepare_review_subject.py --verify-report /tmp/review-001/round-001.md
@@ -44,9 +43,25 @@ MIN_REPORT_CHARS_FAST = 500
 SPLIT_ADVISORY_CHARS = 160_000
 SPLIT_ADVISORY_FILES = 60
 
+URL_RX = re.compile(r"https?://[^\s)>\]\"'`]+", re.IGNORECASE)
+
+KNOWN_EXTS = (
+    "tsx|jsx|mjs|cjs|yaml|json|toml|html|scss|sass|less|svelte|astro|prisma|"
+    "graphql|gql|proto|swift|gradle|cmake|lock|conf|cfg|ini|env|mdx|vue|"
+    "ts|js|py|go|rs|sql|md|yml|sh|bash|zsh|ps1|bat|cmd|css|rb|php|java|kt|"
+    "cpp|cxx|cc|hpp|hh|cs|tf|hcl|ex|exs|erl|lua|zig|nix|xml|txt|c|h"
+)
+EXTENSIONLESS_NAMES = (
+    "Dockerfile|Makefile|GNUmakefile|Procfile|Justfile|Caddyfile|Vagrantfile|"
+    "Brewfile|Gemfile|Rakefile|LICENSE|README|CHANGELOG|CODEOWNERS"
+)
+
 FILE_REF_RX = re.compile(
-    r"(?<![A-Za-z0-9_./-])([A-Za-z0-9_.()-]+(?:/[A-Za-z0-9_.\[\]()-]+)*\."
-    r"(?:tsx|jsx|mjs|cjs|yaml|json|toml|html|ts|js|py|go|rs|sql|md|yml|sh|css))(?![A-Za-z0-9_])(?::(\d+))?"
+    r"(?<![A-Za-z0-9_./\\-])("
+    r"(?:[A-Za-z0-9_.()-]+(?:[/\\][A-Za-z0-9_.\[\]()-]+)*\.(?:" + KNOWN_EXTS + r"))"
+    r"|"
+    r"(?:(?:[A-Za-z0-9_.()-]+[/\\])*(?:" + EXTENSIONLESS_NAMES + r"))"
+    r")(?![A-Za-z0-9_])(?::(\d+))?"
 )
 
 REFUSAL_PATTERNS = [
@@ -85,7 +100,7 @@ PANEL_LENSES: dict[str, tuple[str, str, int, str]] = {
 def run_git(cwd: Path, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
     try:
         proc = subprocess.run(
-            ["git", *args],
+            ["git", "-c", "core.quotePath=false", *args],
             cwd=str(cwd),
             capture_output=True,
             text=True,
@@ -97,6 +112,28 @@ def run_git(cwd: Path, args: list[str], check: bool = True) -> subprocess.Comple
     if check and proc.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)} failed (exit {proc.returncode}): {proc.stderr.strip()}")
     return proc
+
+
+def fenced_block(content: str, lang: str = "text") -> str:
+    """Wrap content in a markdown backtick fence guaranteed longer than any backtick run inside."""
+    runs = [len(m.group(0)) for m in re.finditer(r"`+", content)]
+    fence = "`" * max(3, (max(runs) + 1) if runs else 3)
+    return f"{fence}{lang}\n{content.rstrip()}\n{fence}\n"
+
+
+def parse_tiers(raw: str) -> list[str]:
+    tiers: list[str] = []
+    for part in raw.split(","):
+        t = part.strip().lower()
+        if not t:
+            continue
+        if t not in PANEL_LENSES:
+            raise ValueError(f"Unknown tier {t!r}. Valid tiers: top, mid, fast.")
+        if t not in tiers:
+            tiers.append(t)
+    if not tiers:
+        raise ValueError("At least one tier must be specified.")
+    return tiers
 
 
 def count_diff_lines(diff_text: str) -> tuple[int, int]:
@@ -111,43 +148,69 @@ def count_diff_lines(diff_text: str) -> tuple[int, int]:
     return ins, dels
 
 
+def parse_porcelain_status(status_text: str) -> tuple[list[str], list[str]]:
+    """Parse `git status --porcelain -uall` into (untracked_files, dirty_tracked_files)."""
+    untracked: list[str] = []
+    dirty_tracked: list[str] = []
+    for line in status_text.splitlines():
+        if len(line) < 4:
+            continue
+        code = line[:2]
+        path_part = line[3:]
+        if code == "??":
+            untracked.append(path_part)
+        elif "R" in code or "C" in code:
+            if " -> " in path_part:
+                old_p, new_p = path_part.split(" -> ", 1)
+                dirty_tracked.append(old_p)
+                dirty_tracked.append(new_p)
+            else:
+                dirty_tracked.append(path_part)
+        else:
+            dirty_tracked.append(path_part)
+    return untracked, dirty_tracked
+
+
 def build_subject(cwd: Path, subject_spec: str) -> tuple[str, dict[str, object]]:
+    spec = subject_spec.strip()
+    if not spec or spec.startswith("-"):
+        raise RuntimeError(
+            f"Invalid --subject {subject_spec!r}. Use '<base>..HEAD', '<sha>^!', or 'HEAD'."
+        )
+
     top = run_git(cwd, ["rev-parse", "--show-toplevel"]).stdout.strip()
+    repo_top = Path(top)
     head = run_git(cwd, ["rev-parse", "HEAD"]).stdout.strip()
     branch = run_git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
     status_porcelain = run_git(cwd, ["status", "--porcelain", "-uall"]).stdout
 
-    untracked_files: list[str] = []
-    dirty_tracked_files: list[str] = []
-    for line in status_porcelain.splitlines():
-        if line.startswith("?? "):
-            untracked_files.append(line[3:].strip())
-        elif len(line) > 3:
-            dirty_tracked_files.append(line[3:].strip())
-
+    untracked_files, dirty_tracked_files = parse_porcelain_status(status_porcelain)
     changed_files: set[str] = set(untracked_files) | set(dirty_tracked_files)
+    ls_files: list[str] = []
 
-    if subject_spec == "HEAD":
+    if spec == "HEAD":
         log_out = run_git(cwd, ["log", "--oneline", "--decorate", "-n", "200", "HEAD"]).stdout
         ls_files = [l.strip() for l in run_git(cwd, ["ls-files"]).stdout.splitlines() if l.strip()]
         changed_files.update(ls_files)
         diff_stat = f"(Initial release / full tree: {len(ls_files)} tracked files at HEAD)\n"
         diff_out = run_git(cwd, ["log", "-p", "--stat", "--diff-filter=D", "HEAD"]).stdout
         commit_count = len([l for l in log_out.splitlines() if l.strip()])
-    elif subject_spec.endswith("^!"):
-        sha = subject_spec[:-2]
+    elif spec.endswith("^!"):
+        sha = spec[:-2]
+        if not sha or sha.startswith("-"):
+            raise RuntimeError(f"Invalid commit spec: {subject_spec!r}")
         log_out = run_git(cwd, ["log", "-1", "--oneline", sha]).stdout
         diff_stat = run_git(cwd, ["show", "--stat", "--format=", sha]).stdout
         diff_names = run_git(cwd, ["show", "--name-only", "--format=", sha]).stdout
         changed_files.update(l.strip() for l in diff_names.splitlines() if l.strip())
         diff_out = run_git(cwd, ["show", "--format=", sha]).stdout
         commit_count = 1 if log_out.strip() else 0
-    elif ".." in subject_spec:
-        log_out = run_git(cwd, ["log", "--oneline", subject_spec]).stdout
-        diff_stat = run_git(cwd, ["diff", "--stat", subject_spec]).stdout
-        diff_names = run_git(cwd, ["diff", "--name-only", subject_spec]).stdout
+    elif ".." in spec:
+        log_out = run_git(cwd, ["log", "--oneline", spec]).stdout
+        diff_stat = run_git(cwd, ["diff", "--stat", spec]).stdout
+        diff_names = run_git(cwd, ["diff", "--name-only", spec]).stdout
         changed_files.update(l.strip() for l in diff_names.splitlines() if l.strip())
-        diff_out = run_git(cwd, ["diff", subject_spec]).stdout
+        diff_out = run_git(cwd, ["diff", spec]).stdout
         commit_count = len([l for l in log_out.splitlines() if l.strip()])
     else:
         raise RuntimeError(
@@ -171,30 +234,41 @@ def build_subject(cwd: Path, subject_spec: str) -> tuple[str, dict[str, object]]
         f"- **Repository:** `{top}`",
         f"- **Branch:** `{branch}`",
         f"- **HEAD:** `{head}`",
-        f"- **Subject spec:** `{subject_spec}`",
+        f"- **Subject spec:** `{spec}`",
         f"- **Diff budget:** {len(changed_files)} file(s), +{total_ins} / -{total_dels} lines, {commit_count} commit(s), {len(untracked_files)} untracked\n",
         "## Commits in Scope\n",
-        "```text\n" + (log_out.strip() or "(none — uncommitted changes only)") + "\n```\n",
+        fenced_block(log_out.strip() or "(none — uncommitted changes only)", "text"),
         "## Diff Summary (`--stat`)\n",
-        "```text\n" + (diff_stat.strip() or "(no committed diff)") + "\n```\n",
+        fenced_block(diff_stat.strip() or "(no committed diff)", "text"),
         "## Working Tree Status (`git status --porcelain -uall`)\n",
-        "```text\n" + (status_porcelain.strip() or "(clean working tree)") + "\n```\n",
+        fenced_block(status_porcelain.strip() or "(clean working tree)", "text"),
     ]
+
+    if ls_files:
+        sections.append("## Tracked Files at HEAD (`git ls-files`)\n")
+        sections.append(fenced_block("\n".join(ls_files), "text"))
 
     if diff_out.strip():
         sections.append("## Committed Diff\n")
-        sections.append("```diff\n" + diff_out.rstrip() + "\n```\n")
+        sections.append(fenced_block(diff_out, "diff"))
 
     if wt_diff.strip():
         sections.append("## Uncommitted Working-Tree Diff (`git diff HEAD`)\n")
-        sections.append("```diff\n" + wt_diff.rstrip() + "\n```\n")
+        sections.append(fenced_block(wt_diff, "diff"))
 
     if untracked_files:
         sections.append("## Untracked Files\n")
         for uf in untracked_files:
-            fpath = cwd / uf
+            # git status --porcelain always returns paths relative to repo_top, not cwd
+            fpath = repo_top / uf
             sections.append(f"### `{uf}`\n")
             try:
+                if fpath.is_symlink():
+                    sections.append(f"*(symlink -> `{os.readlink(fpath)}`)*\n")
+                    continue
+                if fpath.is_dir():
+                    sections.append("*(directory)*\n")
+                    continue
                 raw = fpath.read_bytes()
                 if b"\x00" in raw[:4096]:
                     sections.append(f"*(binary file, {len(raw)} bytes)*\n")
@@ -202,7 +276,7 @@ def build_subject(cwd: Path, subject_spec: str) -> tuple[str, dict[str, object]]
                     text = raw.decode("utf-8", errors="replace")
                     if len(text) > 40_000:
                         text = text[:40_000] + "\n... [truncated; read full file from disk]\n"
-                    sections.append("```text\n" + text.rstrip() + "\n```\n")
+                    sections.append(fenced_block(text, "text"))
             except OSError as exc:
                 sections.append(f"*(could not read untracked file: {exc})*\n")
 
@@ -214,7 +288,7 @@ def build_subject(cwd: Path, subject_spec: str) -> tuple[str, dict[str, object]]
         "repo": top,
         "head": head,
         "branch": branch,
-        "subject_spec": subject_spec,
+        "subject_spec": spec,
         "commit_count": commit_count,
         "files_changed": len(changed_files),
         "insertions": total_ins,
@@ -228,10 +302,11 @@ def build_subject(cwd: Path, subject_spec: str) -> tuple[str, dict[str, object]]
 
 
 def extract_cited_files(text: str) -> set[str]:
+    # Strip URLs first so https://example.com/page.html never spoofs a repo file citation
+    scrubbed = URL_RX.sub(" ", text)
     files: set[str] = set()
-    for m in FILE_REF_RX.finditer(text):
-        path_str = m.group(1)
-        # Skip scratch prompt/subject/report artifact filenames themselves
+    for m in FILE_REF_RX.finditer(scrubbed):
+        path_str = m.group(1).replace("\\", "/")
         if path_str.endswith(("subject.md", "brief.md", "panel-synthesis.md")) or re.search(
             r"(?:reviewer-prompt|round)-(?:top|mid|fast|\d+)\.md$", path_str
         ):
@@ -269,6 +344,7 @@ def render_prompt(
     repo_top: Path,
     meta: dict[str, object],
     tier: str | None = None,
+    panel_tiers: list[str] | None = None,
 ) -> str:
     if tier is None:
         role_line = "You are running as the strictly read-only `independent-reviewer` sub-agent in a fresh context window that never saw the build."
@@ -276,9 +352,11 @@ def render_prompt(
         min_chars = MIN_REPORT_CHARS_DEFAULT
     else:
         agent_name, lens_title, min_chars, lens_bullets = PANEL_LENSES[tier]
+        tiers_str = " + ".join(f"`{t}`" for t in (panel_tiers or ["top", "mid", "fast"]))
+        panel_n = len(panel_tiers or ["top", "mid", "fast"])
         role_line = (
-            f"You are running as `{agent_name}` (`{tier}` tier — **{lens_title}**) in a 3-tier parallel "
-            "independent review panel (`top` + `mid` + `fast`). You are in a brand-new, strictly read-only "
+            f"You are running as `{agent_name}` (`{tier}` tier — **{lens_title}**) in a {panel_n}-tier parallel "
+            f"independent review panel ({tiers_str}). You are in a brand-new, strictly read-only "
             "context window that never saw the build or the other reviewers' outputs."
         )
         lens_section = f"\n## Panel Lens (`{tier}` tier — {lens_title})\n{lens_bullets}\n"
@@ -304,14 +382,14 @@ Read `{subject_path}` completely (HEAD `{meta['head']}`, spec `{meta['subject_sp
 """
 
 
-def verify_panel(panel_dir: Path) -> int:
+def verify_panel(panel_dir: Path, tiers: list[str]) -> int:
     if not panel_dir.is_dir():
         print(f"ERROR: Panel directory not found: {panel_dir}", file=sys.stderr)
         return 1
 
     tier_results: dict[str, tuple[bool, list[str], set[str], int, Path]] = {}
     any_failed = False
-    for tier in ("top", "mid", "fast"):
+    for tier in tiers:
         min_chars = PANEL_LENSES[tier][2]
         rpath = panel_dir / f"round-{tier}.md"
         ok, issues, cited, size = verify_report(rpath, min_chars=min_chars)
@@ -321,7 +399,7 @@ def verify_panel(panel_dir: Path) -> int:
 
     if any_failed:
         print("PANEL VERIFICATION FAILED (exit 2):", file=sys.stderr)
-        for tier in ("top", "mid", "fast"):
+        for tier in tiers:
             ok, issues, _, size, rpath = tier_results[tier]
             if not ok:
                 print(f"  [{tier}] {rpath.name} ({size} chars):", file=sys.stderr)
@@ -329,48 +407,48 @@ def verify_panel(panel_dir: Path) -> int:
                     print(f"    - {item}", file=sys.stderr)
         return 2
 
-    # Build file -> tiers overlap map (consensus vs minority)
+    panel_n = len(tiers)
     file_to_tiers: dict[str, list[str]] = {}
-    for tier in ("top", "mid", "fast"):
+    for tier in tiers:
         for fp in tier_results[tier][2]:
             file_to_tiers.setdefault(fp, []).append(tier)
 
     consensus = sorted(
-        [(fp, tiers) for fp, tiers in file_to_tiers.items() if len(tiers) >= 2],
+        [(fp, ts) for fp, ts in file_to_tiers.items() if len(ts) >= 2],
         key=lambda x: (-len(x[1]), x[0]),
     )
     minority = sorted(
-        [(fp, tiers) for fp, tiers in file_to_tiers.items() if len(tiers) == 1],
+        [(fp, ts) for fp, ts in file_to_tiers.items() if len(ts) == 1],
         key=lambda x: (x[1][0], x[0]),
     )
 
     synth_lines = [
-        "# 3-Tier Independent Review Panel — Main-Model Synthesis Sheet",
+        f"# {panel_n}-Tier Independent Review Panel — Main-Model Synthesis Sheet",
         "",
-        "Verify **every** consensus AND minority candidate directly against code on disk in `product-coordinator` (`top`). Agreement is correlated signal, never proof; never bury a `1/3` minority finding without checking its `file:line`.",
+        f"Verify **every** consensus AND minority candidate directly against code on disk in `product-coordinator` (`top`). Agreement is correlated signal, never proof; never bury a `1/{panel_n}` minority finding without checking its `file:line`.",
         "",
         "## Panel Report Provenance",
         "",
         "| Tier | Agent | Report | Chars | Cited Files | Status |",
         "|---|---|---|---:|---:|---|",
     ]
-    for tier in ("top", "mid", "fast"):
+    for tier in tiers:
         _, _, cited, size, rpath = tier_results[tier]
         agent_name = PANEL_LENSES[tier][0]
         synth_lines.append(f"| `{tier}` | `{agent_name}` | `{rpath.name}` | {size} | {len(cited)} | Verified |")
 
     synth_lines.extend([
         "",
-        f"## Multi-Tier File Overlap ({len(consensus)} file(s) cited by 2–3 tiers)",
+        f"## Multi-Tier File Overlap ({len(consensus)} file(s) cited by 2+ tiers)",
         "",
         "| File | Cited By | Count |",
         "|---|---|---:|",
     ])
     if consensus:
-        for fp, tiers in consensus:
-            synth_lines.append(f"| `{fp}` | {', '.join(f'`{t}`' for t in tiers)} | {len(tiers)}/3 |")
+        for fp, ts in consensus:
+            synth_lines.append(f"| `{fp}` | {', '.join(f'`{t}`' for t in ts)} | {len(ts)}/{panel_n} |")
     else:
-        synth_lines.append("| *(none — all tiers cited distinct files)* | — | 0/3 |")
+        synth_lines.append(f"| *(none — all tiers cited distinct files)* | — | 0/{panel_n} |")
 
     synth_lines.extend([
         "",
@@ -380,8 +458,8 @@ def verify_panel(panel_dir: Path) -> int:
         "|---|---|",
     ])
     if minority:
-        for fp, tiers in minority:
-            synth_lines.append(f"| `{fp}` | `{tiers[0]}` |")
+        for fp, ts in minority:
+            synth_lines.append(f"| `{fp}` | `{ts[0]}` |")
     else:
         synth_lines.append("| *(none)* | — |")
 
@@ -398,28 +476,40 @@ def verify_panel(panel_dir: Path) -> int:
     synth_path = panel_dir / "panel-synthesis.md"
     synth_path.write_text("\n".join(synth_lines), encoding="utf-8", newline="\n")
 
+    tier_summary = ", ".join(f"{t}={tier_results[t][3]}c" for t in tiers)
     print(
-        f"OK: 3-tier panel verified "
-        f"(top={tier_results['top'][3]}c, mid={tier_results['mid'][3]}c, fast={tier_results['fast'][3]}c; "
-        f"consensus_files={len(consensus)}, minority_files={len(minority)})."
+        f"OK: {panel_n}-tier panel verified "
+        f"({tier_summary}; consensus_files={len(consensus)}, minority_files={len(minority)})."
     )
     print(f"SYNTHESIS={synth_path}")
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Prepare git review subject / 3-tier panel or verify reports.")
+    parser = argparse.ArgumentParser(description="Prepare git review subject / multi-tier panel or verify reports.")
     parser.add_argument("--brief", type=Path, help="Path to neutral 5-part review brief (outside repo).")
     parser.add_argument("--cwd", type=Path, help="Path to git repository under review.")
     parser.add_argument("--subject", type=str, help="Git range ('<base>..HEAD', '<sha>^!', or 'HEAD').")
     parser.add_argument("--out-dir", type=Path, help="Scratch directory outside the repo for subject & prompts.")
-    parser.add_argument("--panel", action="store_true", help="Also generate 3-tier lens prompts (top, mid, fast).")
+    parser.add_argument("--panel", action="store_true", help="Also generate multi-tier lens prompts.")
+    parser.add_argument(
+        "--tiers",
+        type=str,
+        default="top,mid,fast",
+        help="Comma-separated panel tiers for --panel / --verify-panel (default: top,mid,fast; light panel: top,fast).",
+    )
     parser.add_argument("--verify-report", type=Path, help="Verify a single independent-reviewer report file.")
-    parser.add_argument("--verify-panel", type=Path, help="Verify round-{top,mid,fast}.md in a panel dir & write panel-synthesis.md.")
+    parser.add_argument("--verify-panel", type=Path, help="Verify round-{tier}.md in a panel dir & write panel-synthesis.md.")
     args = parser.parse_args()
 
+    try:
+        tiers = parse_tiers(args.tiers)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
     if args.verify_panel:
-        return verify_panel(args.verify_panel.resolve())
+        return verify_panel(args.verify_panel.resolve(), tiers=tiers)
 
     if args.verify_report:
         ok, issues, cited, size = verify_report(args.verify_report.resolve())
@@ -478,10 +568,10 @@ def main() -> int:
     print(f"PROMPT={prompt_path}")
 
     if args.panel:
-        for tier in ("top", "mid", "fast"):
+        for tier in tiers:
             tp = out_dir / f"reviewer-prompt-{tier}.md"
             tp.write_text(
-                render_prompt(brief_text, subject_path, repo_top, meta, tier=tier),
+                render_prompt(brief_text, subject_path, repo_top, meta, tier=tier, panel_tiers=tiers),
                 encoding="utf-8",
                 newline="\n",
             )
