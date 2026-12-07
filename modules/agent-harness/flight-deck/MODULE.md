@@ -12,7 +12,7 @@
 
 **Rewrite `STATUS.md` in place to describe only what is true now.** Never append to it, because a growing status file leaves the reader unsure which line is still true. Use these sections where they earn their place:
 
-- **Put RESUME first, with the work's location and how to resume.** Name the repository or folder and branch, then the last few sessions that touched it. Give each a date and one-line summary, dropping the oldest. Resume by opening the agent in that folder and having it read `STATUS.md` first. Reopening an old session is the fallback, because its memory is stale.
+- **Put RESUME first, with the work's location and how to resume.** Name the repository or folder and branch, and the coordinating session with how to reopen it; then the last few other sessions that touched it. Give each a date and one-line summary, dropping the oldest. Resume by reopening the coordinating session and having it read `STATUS.md` first, since its memory may be stale. Start a fresh agent in that folder only when that session cannot be resumed.
 - **List RUNNING NOW with process ids, log paths and each wait.** Say what each thing is waiting on.
 - **Keep QUEUED in order so the next task needs no judgement.**
 - **Name why each BLOCKED item is blocked and what unblocks it.**
@@ -99,7 +99,7 @@
 
 **Do not trust the file over reality.** Reconcile, then fix the file. A stale status caught early is a small problem. Trusting it blindly is how you report a job finished when it crashed an hour ago.
 
-**Start each phase of a long build in a fresh session.** Every turn re-reads the session's whole context, so a session that runs for days pays for those days on every turn. Rewrite `STATUS.md` when the phase closes; the fresh session reads it first, as after a compaction.
+**Start a fresh builder session for each stage, never a new coordinator.** Every turn re-reads the session's whole context, so a builder thread resumed for days pays for those days on every turn; spawn each fresh `app-builder` sub-agent as the `delegation` module says. The coordinating session (`product-coordinator`) runs the whole build and compacts. Rewrite `STATUS.md` when a phase closes; the coordinator reads it first after a compaction.
 
 ## When NOT to use this
 

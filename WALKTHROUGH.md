@@ -22,7 +22,7 @@ You maintain **PulseGate**, a Next.js + Supabase + Clerk multi-tenant SaaS app a
 From your project root (`/workspace/pulsegate`):
 
 ```bash
-unzip /path/to/unified-product-engineering-v9.zip -d /tmp/upe
+unzip /path/to/unified-product-engineering-v10.zip -d /tmp/upe
 python3 /tmp/upe/unified-product-engineering/scripts/install_single_harness.py   --target commandcode   --scope project   --project-dir .   --model-top opus   --model-mid sonnet   --model-fast haiku   --emit-agents-snippet
 ```
 

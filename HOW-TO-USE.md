@@ -13,7 +13,7 @@ For a concrete, step-by-step example of shipping a real feature from prompt to p
 Unzip the package to a temporary folder and run `scripts/install_single_harness.py`:
 
 ```bash
-unzip unified-product-engineering-v9.zip -d /tmp/upe
+unzip unified-product-engineering-v10.zip -d /tmp/upe
 INST=/tmp/upe/unified-product-engineering/scripts/install_single_harness.py
 
 # Command Code (project-local .commandcode/ — use --scope user for ~/.commandcode/)

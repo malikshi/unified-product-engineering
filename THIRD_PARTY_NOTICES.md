@@ -21,7 +21,7 @@ It combines original code/documentation with two upstream open-source projects, 
 ## 1. `phuryn/product-engineering` (MIT License)
 
 - **Upstream Repository:** https://github.com/phuryn/product-engineering
-- **Upstream Commit:** `07c8164181f774e430586d7257659cf3d1efd14d`
+- **Upstream Commit:** `dac1580f8adaa3c4f63f2a2bd4d6b032d892bb24`
 - **Original Author & Copyright:** Copyright (c) 2026 Pawel Huryn (The Product Compass, https://www.productcompass.pm)
 - **License:** MIT License (full text preserved in [`LICENSE`](LICENSE))
 - **Covered Files:** All 38 engineering, product, app-stack, shipping, harness, and humanizer modules under `modules/` (excluding `modules/product/product-craft/`).

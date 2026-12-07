@@ -147,7 +147,7 @@ def main() -> int:
     if (ROOT / "THIRD_PARTY_NOTICES.md").is_file():
         tp_txt = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
         for req_str in (
-            "07c8164181f774e430586d7257659cf3d1efd14d",
+            "dac1580f8adaa3c4f63f2a2bd4d6b032d892bb24",
             "7d3944ae8c2fc717a07ec90779525fc0fddb47ef",
             "https://creativecommons.org/licenses/by/4.0/",
             "sorrycc",
