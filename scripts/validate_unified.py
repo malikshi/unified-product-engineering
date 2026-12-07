@@ -238,22 +238,32 @@ def main() -> int:
                 content = artifacts[0][1]
                 if "reasoningEffort:" not in content:
                     errors.append(f"commandcode/{name}: missing reasoningEffort")
-                if name in inst_mod.READONLY_AGENTS and "showOutput: true" not in content:
-                    errors.append(f"commandcode/{name}: read-only reviewer missing showOutput: true")
+                if re.search(r"^(?:tools|disallowedTools):.*\b(?:Read|Grep|Glob|Edit|Write|Bash)\b", content, re.MULTILINE):
+                    errors.append(f"commandcode/{name}: found PascalCase tool name; Command Code requires snake_case IDs")
+                if name in inst_mod.READONLY_AGENTS and "read_file" not in content:
+                    errors.append(f"commandcode/{name}: read-only reviewer missing read_file allowlist")
             elif target == "grok":
                 content = artifacts[0][1]
                 if name in inst_mod.READONLY_AGENTS and "readonly: true" not in content:
                     errors.append(f"grok/{name}: read-only reviewer missing readonly: true")
             elif target == "opencode":
                 content = artifacts[0][1]
-                if "mode:" not in content or "tools:\n" not in content:
-                    errors.append(f"opencode/{name}: missing mode or tools block")
-                if name in inst_mod.READONLY_AGENTS and "bash: false" not in content:
-                    errors.append(f"opencode/{name}: read-only reviewer must set bash: false")
+                fm_block = content.split("---\n", 2)[1]
+                if "mode:" not in fm_block:
+                    errors.append(f"opencode/{name}: missing mode")
+                if re.search(r"^(?:name|tools|permission):", fm_block, re.MULTILINE):
+                    errors.append(f"opencode/{name}: forbidden legacy key (name/tools/permission) in OpenCode 2.0 frontmatter")
+                if name in inst_mod.READONLY_AGENTS:
+                    if "permissions:" not in fm_block or 'action: "*"' not in fm_block or 'effect: "deny"' not in fm_block:
+                        errors.append(f"opencode/{name}: read-only reviewer missing OpenCode 2.0 deny-all permissions array")
             elif target == "claude":
                 content = artifacts[0][1]
                 if "effort:" not in content:
                     errors.append(f"claude/{name}: missing effort")
+                if name in inst_mod.READONLY_AGENTS and "mcp__*" not in content:
+                    errors.append(f"claude/{name}: read-only reviewer missing mcp__* in disallowedTools")
+                if name in inst_mod.INDEPENDENT_REVIEWER_AGENTS and "omitClaudeMd: true" not in content:
+                    errors.append(f"claude/{name}: independent reviewer missing omitClaudeMd: true")
 
     py_files = sorted(ROOT.rglob("*.py"))
     for pyf in py_files:

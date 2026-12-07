@@ -6,11 +6,11 @@ Blends all **38 skills** from [phuryn/product-engineering](https://github.com/ph
 
 | Harness | `--target` | Installed Layout |
 |---|---|---|
-| **Command Code** (`cmd`/`cmdc`) | `commandcode` | `.commandcode/skills/` + `.commandcode/agents/*.md` (`reasoningEffort`, `showOutput`) |
-| **Claude Code** | `claude` | `.claude/skills/` + `.claude/agents/*.md` (`effort`, `tools`, `disallowedTools`) |
-| **Grok Build** | `grok` | `.grok/skills/` + `.grok/agents/*.md` (`readonly: true` on reviewers) |
-| **OpenAI Codex** | `codex` | `.codex/skills/` + `.codex/agents/*.toml` (native TOML + `sandbox_mode`) |
-| **OpenCode** | `opencode` | `.opencode/skills/` + `.opencode/agents/*.md` (`mode: primary|subagent`, `tools` map) |
+| **Command Code** (`cmd`/`cmdc`) | `commandcode` | `.commandcode/skills/` + `.commandcode/agents/*.md` (`reasoningEffort`, snake_case tool IDs) |
+| **Claude Code** | `claude` | `.claude/skills/` + `.claude/agents/*.md` (`effort`, `mcp__*` deny, `omitClaudeMd: true` on reviewers) |
+| **Grok Build** | `grok` | `.grok/skills/` + `.grok/agents/*.md` (Terminal UI; `--grok-surface both` adds `.cursor/`) |
+| **OpenAI Codex** | `codex` | `.agents/skills/` + `.codex/agents/*.toml` (official skill path + native TOML `sandbox_mode`) |
+| **OpenCode** | `opencode` | `.opencode/skills/` + `.opencode/agents/*.md` (OpenCode 2.0 native `permissions:` array) |
 | **fx (`fx.sh`)** | `fx` | `.fx/skills/` + `.fx/agents/<name>/{profile.json,prompt.md}` (real copies, `mcp_servers: []` on reviewers) |
 | **Generic** | `generic` | `.agents/skills/` + `.agents/agents/*.md` |
 

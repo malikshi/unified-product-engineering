@@ -22,7 +22,7 @@ You maintain **PulseGate**, a Next.js + Supabase + Clerk multi-tenant SaaS app a
 From your project root (`/workspace/pulsegate`):
 
 ```bash
-unzip /path/to/unified-product-engineering-v10.zip -d /tmp/upe
+unzip /path/to/unified-product-engineering-v12.zip -d /tmp/upe
 python3 /tmp/upe/unified-product-engineering/scripts/install_single_harness.py   --target commandcode   --scope project   --project-dir .   --model-top opus   --model-mid sonnet   --model-fast haiku   --emit-agents-snippet
 ```
 
@@ -44,12 +44,12 @@ This creates **1 skill slot** and **13 native Command Code sub-agents** (all 3 m
     ├── test-verifier.md                 # mid / medium — truthful tests & docs
     ├── harness-maintainer.md            # mid / medium — AGENTS.md, hooks, handover, retro
     ├── work-editor.md                   # fast / low — prose & microcopy humanizer
-    ├── independent-reviewer.md          # top / high, showOutput: true, read-only (adversarial lens)
-    ├── independent-reviewer-mid.md      # mid / medium, showOutput: true, read-only (flow/contract lens)
-    ├── independent-reviewer-fast.md     # fast / low, showOutput: true, read-only (surface/craft lens)
-    ├── security-perf-auditor.md         # top / high, showOutput: true, read-only (deep threat/perf)
-    ├── security-perf-auditor-mid.md     # mid / medium, showOutput: true, read-only (routes/queries)
-    └── security-perf-auditor-fast.md    # fast / low, showOutput: true, read-only (pattern sweep)
+    ├── independent-reviewer.md          # top / high, read-only (adversarial lens)
+    ├── independent-reviewer-mid.md      # mid / medium, read-only (flow/contract lens)
+    ├── independent-reviewer-fast.md     # fast / low, read-only (surface/craft lens)
+    ├── security-perf-auditor.md         # top / high, read-only (deep threat/perf)
+    ├── security-perf-auditor-mid.md     # mid / medium, read-only (routes/queries)
+    └── security-perf-auditor-fast.md    # fast / low, read-only (pattern sweep)
 ```
 
 Verify the install and append the printed router snippet to `AGENTS.md`:
