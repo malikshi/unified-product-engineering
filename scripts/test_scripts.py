@@ -266,6 +266,9 @@ class TestCapyTarget(unittest.TestCase):
             writer = (proj / ".capy" / "subagents" / "app-builder.md").read_text(encoding="utf-8")
             self.assertIn("`fresh`", writer)
             self.assertIn("pr_create(index: N)", writer)
+            scout = (proj / ".capy" / "subagents" / "research-scout.md").read_text(encoding="utf-8")
+            self.assertIn("`shared`", scout)
+            self.assertIn("read + web only", scout)
             primary = (proj / ".capy" / "subagents" / "product-coordinator.md").read_text(encoding="utf-8")
             self.assertIn("never spawn", primary)
 
