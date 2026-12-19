@@ -100,6 +100,8 @@ READONLY_AGENTS = INDEPENDENT_REVIEWER_AGENTS | {
     "security-perf-auditor-mid",
     "security-perf-auditor-fast",
 }
+# Capy placement: read-only work shares the parent machine; research-scout reads and browses only.
+CAPY_SHARED_AGENTS = READONLY_AGENTS | {"research-scout"}
 
 # Exact canonical snake_case tool IDs for Command Code (commandcode.ai/docs/agents & /permissions)
 COMMANDCODE_TOOLS_BY_AGENT: dict[str, tuple[str | list[str], list[str]]] = {
@@ -505,10 +507,10 @@ def render_agent_artifacts(
 
 
 def capy_machine_for(name: str) -> str:
-    """Capy placement: the primary stays in the thread, read-only panels share it, writers get their own."""
+    """Capy placement: the primary stays in the thread, read-only work shares it, writers get their own."""
     if name == CAPY_PRIMARY_AGENT:
         return "primary"
-    return "shared" if name in READONLY_AGENTS else "fresh"
+    return "shared" if name in CAPY_SHARED_AGENTS else "fresh"
 
 
 def render_capy_brief(
@@ -530,6 +532,7 @@ def render_capy_brief(
     machine = capy_machine_for(name)
     is_primary = machine == "primary"
     is_readonly = name in READONLY_AGENTS
+    is_scout = name == "research-scout"
     final_body = inject_skill_root(body, skill_root_display)
 
     if is_primary:
@@ -540,6 +543,10 @@ def render_capy_brief(
         role_line = "subagent — read-only review/audit worker"
         access_line = "read-only (held by this brief; Capy applies no per-subagent tool scope)"
         machine_line = "`shared` — the parent machine exactly as it stands, uncommitted changes included"
+    elif is_scout:
+        role_line = "subagent — read-only source gatherer"
+        access_line = "read + web only (held by this brief)"
+        machine_line = "`shared` — the parent machine exactly as it stands, uncommitted changes included"
     else:
         role_line = "subagent — scoped writer"
         access_line = "write, limited to the task brief handed to it"
@@ -547,11 +554,18 @@ def render_capy_brief(
             "`fresh` — its own machine with a clean checkout (on a paired-device thread use "
             "`device` for a fresh sibling worktree instead)"
         )
-    model_row = (
-        f"inherit the thread's model, or `{model}` (tier `{tier}`)"
-        if model
-        else f"inherit the thread's model (no `{tier}` model configured)"
-    )
+    if is_primary:
+        model_row = (
+            f"the thread's own model, chosen when the thread starts (tier `{tier}` normally runs `{model}`)"
+            if model
+            else f"the thread's own model, chosen when the thread starts (no `{tier}` model configured)"
+        )
+    else:
+        model_row = (
+            f"inherit the thread's model, or `{model}` (tier `{tier}`)"
+            if model
+            else f"inherit the thread's model (no `{tier}` model configured)"
+        )
 
     lines = [
         f"# `{name}` — Capy brief ({tier} / {effort})",
@@ -577,11 +591,16 @@ def render_capy_brief(
     else:
         lines += [
             f"- Create it with `subagent.create`: one task titled `{name}: <the change>`, its `prompt` set to this file plus the task brief.",
-            f"- Start it with `start: {{ machine: \"{'shared' if is_readonly else 'fresh'}\" }}`"
+            f"- Start it with `start: {{ machine: \"{'shared' if is_readonly or is_scout else 'fresh'}\" }}`"
             + (f', and `start.model.model_id: "{model}"` when you want the `{tier}` tier explicitly.' if model else "."),
             "- A subagent starts from its prompt alone: paste this brief, the skill root, the scoped task, and the exact verification command. It never sees this thread's history.",
         ]
-        if is_readonly:
+        if is_scout:
+            lines += [
+                "- It reads the repository and the web only. Paste the research question, the sources already known, and the output shape (dated URL, quote, what it proves); never the builder conversation.",
+                "- Keep its output to sourced facts with dates and links. A claim with no URL and no date is the strategist's job to make, not the scout's.",
+            ]
+        elif is_readonly:
             lines += [
                 "- Hand it only the mechanical `subject.md` plus its own lens prompt from `scripts/prepare_review_subject.py --panel`. Never the builder conversation or another reviewer's report.",
                 "- Verify its report with `--verify-panel` and save it verbatim as `round-<tier>.md`. A report showing an edit or a read refusal fails the round and must be rerun.",

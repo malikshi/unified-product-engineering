@@ -269,11 +269,13 @@ def main() -> int:
                     errors.append(f"capy/{name}: expected a single .md brief")
                 if "subagent.create" not in content:
                     errors.append(f"capy/{name}: brief never names subagent.create")
-                if name in inst_mod.READONLY_AGENTS:
+                if name in inst_mod.CAPY_SHARED_AGENTS:
                     if "`shared`" not in content:
-                        errors.append(f"capy/{name}: read-only reviewer must run on a shared machine")
+                        errors.append(f"capy/{name}: read-only work must run on a shared machine")
                     if "read-only" not in content:
-                        errors.append(f"capy/{name}: read-only reviewer brief missing its read-only boundary")
+                        errors.append(f"capy/{name}: read-only brief missing its read-only boundary")
+                    if name == "research-scout" and "read + web only" not in content:
+                        errors.append("capy/research-scout: missing its read + web only boundary")
                 elif name == "product-coordinator":
                     if "never spawn" not in content:
                         errors.append(f"capy/{name}: primary brief must never be spawned")
