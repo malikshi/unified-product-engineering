@@ -27,7 +27,7 @@ It combines original code/documentation with two upstream open-source projects, 
 - **Covered Files:** All 38 engineering, product, app-stack, shipping, harness, and humanizer modules under `modules/` (excluding `modules/product/product-craft/`).
 - **Modifications Made:**
   - Consolidated 6 multi-plugin packs (38 separate `SKILL.md` skills) into one progressive-disclosure router (`SKILL.md`) with sub-skills renamed to `MODULE.md` to occupy 1 skill slot.
-  - Replaced external multi-CLI wrappers (`agy.py`, `claude_agent.py`, `codex.py`, `test_agy.py`, `review.py`) with single-harness native sub-agent orchestration (`agents/*.md`, `scripts/prepare_review_subject.py`, `scripts/worktree_manager.py`, `scripts/install_single_harness.py`) supporting Command Code, Claude Code, Grok Build, Codex, OpenCode, and `fx`.
+  - Replaced external multi-CLI wrappers (`agy.py`, `claude_agent.py`, `codex.py`, `test_agy.py`, `review.py`) with single-harness native sub-agent orchestration (`agents/*.md`, `scripts/prepare_review_subject.py`, `scripts/worktree_manager.py`, `scripts/install_single_harness.py`) supporting Command Code, Claude Code, Grok Build, Codex, OpenCode, Capy, and `fx`.
   - Updated legacy `/plugin:skill` and `$plugin:skill` invocation strings in active module docs to unified single-skill invocations and clarified `<skill dir>` vs `<skill-root>` path resolution.
   - Added cross-references to `modules/product/product-craft/` in `ui-design`, `workflows/`, and `agents/`.
 

@@ -18,6 +18,8 @@ Every review round must satisfy these six controls—and name in the report any 
    ```
    Exit `2` means the round failed (under 800 chars, refused reads, or missing file citations). Re-run a fresh sub-agent rather than treating a short answer as a clean bill of health.
 
+**On Capy, controls 2 and 5 are held by the brief rather than the harness.** A Capy subagent gets its own context and never sees the parent's history (control 1 holds by construction), and `start.machine: "shared"` puts it on the exact tree under review. Capy applies no per-subagent tool allowlist, so read-only is instruction-held: the brief forbids writes, the worker returns text only, and the coordinator reads the returned diff before trusting the report. A subagent still loads the repository's `AGENTS.md` where Capy does, so record that under **Audit Provenance** instead of claiming it was disabled. Rerun any round that edited a file (`workflows/capy.md`).
+
 ## Related Modules
 
 - Design debate or second opinion → `modules/agent-teams/delegation/MODULE.md` § Peer discussion

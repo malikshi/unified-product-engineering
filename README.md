@@ -1,6 +1,6 @@
-# unified-product-engineering (6-Harness Single-Skill & Sub-Agent Edition)
+# unified-product-engineering (7-Harness Single-Skill & Sub-Agent Edition)
 
-Blends all **38 skills** from [phuryn/product-engineering](https://github.com/phuryn/product-engineering) (MIT License, Paweł Huryn) with the **65-word product craft vocabulary** (57 product words + 8 UI-leaking system words) from [sorrycc/product-words](https://github.com/sorrycc/product-words) (CC BY 4.0 © sorrycc) into **1 context-lean skill + 13 native sub-agents (with 3-tier `top`/`mid`/`fast` review & audit panels) + 4 workflow guides + 39 on-demand modules** natively adapted for **Command Code, Claude Code, Grok Build, Codex, OpenCode, and fx (`fx.sh`)**.
+Blends all **38 skills** from [phuryn/product-engineering](https://github.com/phuryn/product-engineering) (MIT License, Paweł Huryn) with the **65-word product craft vocabulary** (57 product words + 8 UI-leaking system words) from [sorrycc/product-words](https://github.com/sorrycc/product-words) (CC BY 4.0 © sorrycc) into **1 context-lean skill + 13 native sub-agents (with 3-tier `top`/`mid`/`fast` review & audit panels) + 5 workflow guides + 39 on-demand modules** natively adapted for **Command Code, Claude Code, Grok Build, Codex, OpenCode, Capy, and fx (`fx.sh`)**.
 
 ## Supported Harnesses (`workflows/harness-compatibility.md`)
 
@@ -12,16 +12,18 @@ Blends all **38 skills** from [phuryn/product-engineering](https://github.com/ph
 | **OpenAI Codex** | `codex` | `.agents/skills/` + `.codex/agents/*.toml` (official skill path + native TOML `sandbox_mode`) |
 | **OpenCode** | `opencode` | `.opencode/skills/` + `.opencode/agents/*.md` (OpenCode 2.0 native `permissions:` array) |
 | **fx (`fx.sh`)** | `fx` | `.fx/skills/` + `.fx/agents/<name>/{profile.json,prompt.md}` (real copies, `mcp_servers: []` on reviewers) |
+| **Capy** | `capy` | `.agents/skills/` + `.capy/subagents/*.md` ready-to-paste briefs + `.capy/rules/*.md` always-apply router; `--scope user` installs into Capy Drive; native hook plugin in `capy-plugin/` ([guide](workflows/capy.md)) |
 | **Generic** | `generic` | `.agents/skills/` + `.agents/agents/*.md` |
 
 ## What's Inside
 
-- **1 Lean Router (`SKILL.md`, ~10.8 KB):** Spends 1 skill slot across all 39 modules loaded strictly on demand.
+- **1 Lean Router (`SKILL.md`, ~11.2 KB):** Spends 1 skill slot across all 39 modules loaded strictly on demand.
 - **Blended Product Craft (`modules/product/product-craft/`):** Turns vague feelings ('smoother', 'cleaner') into verifiable behavioral acceptance criteria with numeric thresholds (`perceived latency <100ms`, `Doherty <400ms`, `CLS <0.1`, `frequency-gated motion`, `undo over confirm`, `complete state coverage`, `friction log`, `paper cuts`, `backoff with jitter`, `feature flag`), wired directly into `handoff-contract.md`, `execution-pipelines.md`, `ui-design`, and 6 sub-agents.
 - **13 Native Sub-Agents (`agents/*.md`):** Single primary adjudicator (`product-coordinator`), 3-tier parallel review panel (`independent-reviewer`, `-mid`, `-fast`), 3-tier parallel static audit panel (`security-perf-auditor`, `-mid`, `-fast`), 2-tier discovery (`research-scout` → `product-strategist`), plus `app-builder` (worktree-parallel), `test-verifier`, `harness-maintainer`, and `work-editor`.
-- **4 Workflow Guides (`workflows/`):** `execution-pipelines.md`, `handoff-contract.md`, `multi-tier-panels.md`, and `harness-compatibility.md`.
-- **Operator Manual & Real Walkthrough:** [`HOW-TO-USE.md`](HOW-TO-USE.md) (quickstart, 6-harness invocation table, copy-paste prompt recipes, script reference, pitfalls) and [`WALKTHROUGH.md`](WALKTHROUGH.md) (end-to-end multi-tenant feature shipped in **Command Code**, from `start-here` and `product-craft` through parallel worktrees, fresh `independent-reviewer`, `ship-check`, `release-gate`, and `retro`).
+- **5 Workflow Guides (`workflows/`):** `execution-pipelines.md`, `handoff-contract.md`, `multi-tier-panels.md`, `harness-compatibility.md`, and `capy.md` (Capy's skill discovery, prompt-only subagents, shared/fresh placement, Drive installs, and native hooks).
+- **Operator Manual & Real Walkthrough:** [`HOW-TO-USE.md`](HOW-TO-USE.md) (quickstart, 7-harness invocation table, copy-paste prompt recipes, script reference, pitfalls) and [`WALKTHROUGH.md`](WALKTHROUGH.md) (end-to-end multi-tenant feature shipped in **Command Code**, from `start-here` and `product-craft` through parallel worktrees, fresh `independent-reviewer`, `ship-check`, `release-gate`, and `retro`).
 - **5 Verified Scripts (`scripts/`):** `install_single_harness.py` (with automatic per-harness `Skill root` injection & `--uninstall`), `prepare_review_subject.py`, `worktree_manager.py`, `validate_unified.py`, and `test_scripts.py`.
+- **Capy Hook Plugin (`capy-plugin/`):** a native `@capy/plugin-sdk` plugin that refuses a bare force push, a direct push to a protected branch, and a commit-identity override, with its guard logic tested under plain Node (`node --test capy-plugin/hooks.test.mjs`).
 
 ## Quick Install
 
@@ -29,8 +31,16 @@ Blends all **38 skills** from [phuryn/product-engineering](https://github.com/ph
 git clone https://github.com/malikshi/unified-product-engineering.git /tmp/unified-product-engineering
 INST=/tmp/unified-product-engineering/scripts/install_single_harness.py
 
-# Install into ALL 6 harnesses globally (add --scope project --project-dir /repo for project-local)
+# Install into ALL 7 harnesses globally (add --scope project --project-dir /repo for project-local)
+# Capy's global install goes to your personal Capy Drive, and is skipped with a warning
+# when no single user-* drive is detected (pass --capy-drive-location to name one).
 python3 "$INST" --target all --scope user --emit-agents-snippet
+
+# Capy: project skill + 13 subagent briefs + always-apply router rule
+python3 "$INST" --target capy --scope project --project-dir /path/to/repo --emit-agents-snippet
+
+# Capy: Drive install, so every thread in that scope sees the skill without a commit
+python3 "$INST" --target capy --scope user --capy-drive-location user-malikshi
 
 # Or pick specific harnesses with custom model-tier mapping:
 python3 "$INST" --target commandcode,opencode,fx --scope project --project-dir /path/to/repo \
@@ -46,6 +56,7 @@ python3 "$INST" --target claude,grok,codex --scope user --dry-run
 ```bash
 python3 scripts/validate_unified.py
 python3 scripts/test_scripts.py
+node --test capy-plugin/hooks.test.mjs
 ```
 
 ## License & Attribution

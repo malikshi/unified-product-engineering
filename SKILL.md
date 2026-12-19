@@ -1,6 +1,6 @@
 ---
 name: unified-product-engineering
-description: "Single-harness unified product engineering suite (1 skill + 13 native sub-agents with 3-tier top/mid/fast review & audit panels + 4 workflow guides + 39 on-demand modules) for Command Code, Claude Code, Grok Build, Codex, OpenCode, and fx. Runs idea-to-production inside one CLI/harness with structured handoffs, worktree isolation, 65-word product craft, SaaS stack, truthful tests, multi-tier static audits & independent reviews adjudicated by the main model, and release gates."
+description: "Single-harness unified product engineering suite (1 skill + 13 native sub-agents with 3-tier top/mid/fast review & audit panels + 5 workflow guides + 39 on-demand modules) for Command Code, Claude Code, Grok Build, Codex, OpenCode, Capy, and fx. Runs idea-to-production inside one CLI/harness with structured handoffs, worktree isolation, 65-word product craft, SaaS stack, truthful tests, multi-tier static audits & independent reviews adjudicated by the main model, and release gates."
 license: MIT AND CC-BY-4.0
 metadata:
   maintainer: Ibnu Malik Al Kusaeri (malikshi)
@@ -12,11 +12,11 @@ metadata:
 
 # Unified Product Engineering
 
-Single-harness suite consolidating **39 modules** (including the 65-word `product-craft` behavioral vocabulary) behind **1 lean router**, **13 native sub-agents** (`agents/`, including 3-tier `top`/`mid`/`fast` review & audit panels + `research-scout`), and **4 workflow guides** (`workflows/`), verified for **Command Code, Claude Code, Grok Build, Codex, OpenCode, and fx** (`workflows/harness-compatibility.md`, `HOW-TO-USE.md`, `WALKTHROUGH.md`).
+Single-harness suite consolidating **39 modules** (including the 65-word `product-craft` behavioral vocabulary) behind **1 lean router**, **13 native sub-agents** (`agents/`, including 3-tier `top`/`mid`/`fast` review & audit panels + `research-scout`), and **5 workflow guides** (`workflows/`), verified for **Command Code, Claude Code, Grok Build, Codex, OpenCode, Capy, and fx** (`workflows/harness-compatibility.md`, `workflows/capy.md`, `HOW-TO-USE.md`, `WALKTHROUGH.md`).
 
 ## Operating Rules
 
-1. **Orchestrate in one harness:** Run primary work as `product-coordinator`. Follow `workflows/execution-pipelines.md` and dispatch only the specialist sub-agent(s) needed.
+1. **Orchestrate in one harness:** Run primary work as `product-coordinator`. Follow `workflows/execution-pipelines.md` and dispatch only the specialist sub-agent(s) needed. On Capy, subagents are prompts rather than registered files: launch the briefs `--target capy` installs under `.capy/subagents/` (read-only panels on a `shared` machine, writers on `fresh`), per `workflows/capy.md`.
 2. **Load on demand:** Read only the matching `modules/<domain>/<module>/MODULE.md` (`<skill dir>`); open its local `references/*`, `receipts.md`, `templates/*`, or `scripts/*` only when instructed. Top-level scripts live at `<skill-root>/scripts/`.
 3. **Precision over vibes & structured handoffs:** Translate vague UX/product feelings into 3–5 concrete terms + numeric thresholds (`modules/product/product-craft/MODULE.md`) inside `workflows/handoff-contract.md`. Re-run touched tests on disk before accepting any claim.
 4. **3-tier read-only review & audit panels -> main-model verification:** Never clear code in the session that wrote it. Run `scripts/prepare_review_subject.py --panel` outside the repo, spawn `independent-reviewer` (`top`), `-mid`, and `-fast` in parallel with isolated lens prompts (and 3-tier `security-perf-auditor` panels for `ship-check`), run `--verify-panel`, then verify **every** `3/3`, `2/3`, and `1/3` minority finding against disk in `product-coordinator` (`workflows/multi-tier-panels.md`).
@@ -50,6 +50,8 @@ Single-harness suite consolidating **39 modules** (including the 65-word `produc
 | `security-perf-auditor-fast` | subagent / `fast` | **Read-only** audit worker (pattern sweep) | `agents/security-perf-auditor-fast.md` |
 | `harness-maintainer` | subagent / `mid` | `AGENTS.md`, hooks, handover, retro, shell | `agents/harness-maintainer.md` |
 | `work-editor` | subagent / `fast` | Draft prose + `check.py` | `agents/work-editor.md` |
+
+On Capy these files are source definitions: `--target capy` renders each into a launchable brief under `.capy/subagents/` (project) or `<skill-root>/capy/subagents/` (Drive), carrying its `shared`/`fresh` placement and its tier's model id (`workflows/capy.md`).
 
 ## Module Index (39 Modules — `*` = explicit-only)
 

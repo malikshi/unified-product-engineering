@@ -19,3 +19,7 @@ Desktop.ini
 *.local
 reports/
 tmp/
+
+# Installer output when the package is installed into itself (--target capy)
+.capy/subagents/
+.capy/rules/

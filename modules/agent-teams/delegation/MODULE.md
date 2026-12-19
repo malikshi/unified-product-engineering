@@ -34,6 +34,7 @@
 
 - **Stop a stalled small build.** If a sub-agent has made no writes on a small change, cancel it and write the change in-session, keeping independent review before shipping.
 - **Use parallelism or don't pay for it.** Only spawn background/parallel sub-agents when work is genuinely independent (e.g., `security-perf-auditor` security + performance passes in parallel, or non-overlapping worktree builds).
+- **On Capy, choose the machine with the brief.** `shared` for read-only review/audit/research (the exact tree, uncommitted changes included), `fresh` for any writer (its own machine and checkout; `device` gives a sibling worktree on a paired device). Placement is the isolation, and Capy scopes no tools per subagent, so the read-only boundary is the brief plus the coordinator reading the returned diff (`workflows/capy.md`).
 - **Keep synthesis that needs everything in one head.**
 
 ## The brief

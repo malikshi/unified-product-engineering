@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate unified-product-engineering across all 6 target harnesses + generic."""
+"""Validate unified-product-engineering across all 7 target harnesses + generic."""
 from __future__ import annotations
 
 import importlib.util
@@ -97,6 +97,7 @@ def main() -> int:
 
     workflow_files = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "workflows").glob("*.md"))
     expected_workflows = [
+        "workflows/capy.md",
         "workflows/execution-pipelines.md",
         "workflows/handoff-contract.md",
         "workflows/harness-compatibility.md",
@@ -128,6 +129,11 @@ def main() -> int:
         "modules/product/product-craft/LICENSE",
         ".gitignore",
         "scripts/test_scripts.py",
+        "workflows/capy.md",
+        "capy-plugin/plugin.json",
+        "capy-plugin/hooks.js",
+        "capy-plugin/hooks.test.mjs",
+        "capy-plugin/README.md",
     ):
         if not (ROOT / doc).is_file():
             errors.append(f"Missing required repo/license file: {doc}")
@@ -219,7 +225,14 @@ def main() -> int:
             fm, body = inst_mod.parse_agent(ROOT / af)
             name = fm["name"]
             sample_root = f".{target}/skills/unified-product-engineering"
-            artifacts = inst_mod.render_agent_artifacts(fm, body, target, tier_models, skill_root_display=sample_root)
+            if target == "capy":
+                artifacts = inst_mod.render_capy_brief(
+                    fm, body, tier_models, skill_root_display=sample_root
+                )
+            else:
+                artifacts = inst_mod.render_agent_artifacts(
+                    fm, body, target, tier_models, skill_root_display=sample_root
+                )
             body_blob = "\n".join(c for _, c in artifacts)
             if f"**Skill root:** `{sample_root}`" not in body_blob:
                 errors.append(f"{target}/{name}: missing injected Skill root header")
@@ -250,6 +263,22 @@ def main() -> int:
                             errors.append(f"fx/{prof_key}: unknown fx tool {tool!r}")
                     if name in inst_mod.READONLY_AGENTS and prof.get("mcp_servers") != []:
                         errors.append(f"fx/{prof_key}: read-only agent must set mcp_servers=[]")
+            elif target == "capy":
+                content = artifacts[0][1]
+                if len(artifacts) != 1 or not artifacts[0][0].endswith(".md"):
+                    errors.append(f"capy/{name}: expected a single .md brief")
+                if "subagent.create" not in content:
+                    errors.append(f"capy/{name}: brief never names subagent.create")
+                if name in inst_mod.READONLY_AGENTS:
+                    if "`shared`" not in content:
+                        errors.append(f"capy/{name}: read-only reviewer must run on a shared machine")
+                    if "read-only" not in content:
+                        errors.append(f"capy/{name}: read-only reviewer brief missing its read-only boundary")
+                elif name == "product-coordinator":
+                    if "never spawn" not in content:
+                        errors.append(f"capy/{name}: primary brief must never be spawned")
+                elif "`fresh`" not in content:
+                    errors.append(f"capy/{name}: writer must run on a fresh machine")
             elif target == "commandcode":
                 content = artifacts[0][1]
                 if "reasoningEffort:" not in content:
@@ -281,6 +310,63 @@ def main() -> int:
                 if name in inst_mod.INDEPENDENT_REVIEWER_AGENTS and "omitClaudeMd: true" not in content:
                     errors.append(f"claude/{name}: independent reviewer missing omitClaudeMd: true")
 
+    capy_rule = inst_mod.render_capy_rule(
+        ".agents/skills/unified-product-engineering",
+        ".capy/subagents",
+        tier_models,
+    )
+    for required in ("alwaysApply: true", "description:", "Subagent briefs:", "subagent.create", "pr_create"):
+        if required not in capy_rule:
+            errors.append(f"capy rule missing {required!r}")
+    if "---" not in capy_rule.split("\n")[0]:
+        errors.append("capy rule missing YAML frontmatter")
+
+    plugin_path = ROOT / "capy-plugin" / "plugin.json"
+    hooks_path = ROOT / "capy-plugin" / "hooks.js"
+    if plugin_path.is_file():
+        plugin = json.loads(plugin_path.read_text(encoding="utf-8"))
+        if not plugin.get("name"):
+            errors.append("capy-plugin/plugin.json missing name")
+        if not plugin.get("description"):
+            errors.append("capy-plugin/plugin.json missing description")
+        if not plugin.get("$schema", "").startswith("https://agent-plugins.org/schemas/"):
+            errors.append("capy-plugin/plugin.json missing the Agent Plugins $schema")
+        hooks_rel = plugin.get("extensions", {}).get("ai.capy", {}).get("hooks")
+        if hooks_rel != "./hooks.js":
+            errors.append(f"capy-plugin/plugin.json must point extensions[ai.capy].hooks at ./hooks.js, found {hooks_rel!r}")
+    if hooks_path.is_file():
+        hooks_txt = hooks_path.read_text(encoding="utf-8")
+        for required in (
+            'import { definePlugin } from "@capy/plugin-sdk";',
+            "export default definePlugin({",
+            "beforeTool",
+            'match: ["bash"]',
+            'onFailure: "block"',
+            "upe-block-force-push",
+            "upe-block-protected-branch-push",
+            "upe-block-wrong-identity",
+        ):
+            if required not in hooks_txt:
+                errors.append(f"capy-plugin/hooks.js missing {required!r}")
+        if hooks_txt.count("onFailure: \"block\"") < 3:
+            errors.append("capy-plugin/hooks.js: every guard must fail closed")
+
+    for doc, needles in {
+        "README.md": ("Capy", "capy-plugin/", "--capy-drive-location"),
+        "HOW-TO-USE.md": ("Capy", ".capy/subagents", "--capy-drive-location"),
+        "SKILL.md": ("Capy", "workflows/capy.md"),
+        "workflows/harness-compatibility.md": ("**Capy**", "subagent.create"),
+        "workflows/capy.md": ("subagent.create", "`shared`", "`fresh`", "capy-plugin"),
+        "AGENTS.md": ("capy-plugin/", "workflows/capy.md"),
+        "THIRD_PARTY_NOTICES.md": ("Capy",),
+    }.items():
+        if not (ROOT / doc).is_file():
+            continue
+        text = (ROOT / doc).read_text(encoding="utf-8")
+        for needle in needles:
+            if needle not in text:
+                errors.append(f"{doc} missing Capy requirement {needle!r}")
+
     py_files = sorted(ROOT.rglob("*.py"))
     for pyf in py_files:
         try:
@@ -299,7 +385,7 @@ def main() -> int:
         f"{len(agent_files)} canonical agents, "
         f"{len(workflow_files)} workflow guides, "
         f"{len(module_mds)} modules routed & verified, "
-        f"7 harness adapters (commandcode/claude/grok/codex/opencode/fx/generic) schema-verified, "
+        f"8 harness adapters (commandcode/claude/grok/codex/opencode/fx/capy/generic) schema-verified, "
         f"0 legacy/Karpathy/external-CLI leftovers, "
         f"{len(py_files)} Python scripts compiled cleanly."
     )
