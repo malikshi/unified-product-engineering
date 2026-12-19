@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -77,11 +78,14 @@ class TestInstallSingleHarness(unittest.TestCase):
             (src / ".env.local").write_text("SECRET=456\n", encoding="utf-8")
             (src / "reports").mkdir()
             (src / "reports" / "sec.md").write_text("private\n", encoding="utf-8")
+            (src / "AGENTS.md").write_text("# package contributor rules\n", encoding="utf-8")
+            (src / ".capy" / "rules").mkdir(parents=True)
+            (src / ".capy" / "rules" / "self.md").write_text("alwaysApply: true\n", encoding="utf-8")
 
             status = install_mod.safe_copy_skill(src, dst)
             self.assertEqual(status, "copied")
             self.assertTrue((dst / "SKILL.md").is_file())
-            for excluded in (".git", ".claude", ".env", ".env.local", "reports"):
+            for excluded in (".git", ".claude", ".env", ".env.local", "reports", "AGENTS.md", ".capy"):
                 self.assertFalse((dst / excluded).exists(), f"Should have excluded {excluded}")
 
     def test_skill_root_injection_and_placeholder_substitution(self) -> None:
@@ -104,13 +108,18 @@ class TestInstallSingleHarness(unittest.TestCase):
         self.assertIn("\\u0007", escaped)
         self.assertIn("\\\\slash", escaped)
 
-    def test_all_7_targets_render_clean_readonly_isolation(self) -> None:
+    def test_all_targets_render_clean_readonly_isolation(self) -> None:
         fm, body = install_mod.parse_agent(PACKAGE_ROOT / "agents" / "independent-reviewer.md")
         tiers = {"top": "m-top", "mid": "m-mid", "fast": "m-fast"}
         for target in install_mod.VALID_TARGETS:
-            arts = install_mod.render_agent_artifacts(
-                fm, body, target, tiers, skill_root_display=f".{target}/skills/unified-product-engineering"
-            )
+            if target == "capy":
+                arts = install_mod.render_capy_brief(
+                    fm, body, tiers, skill_root_display=".agents/skills/unified-product-engineering"
+                )
+            else:
+                arts = install_mod.render_agent_artifacts(
+                    fm, body, target, tiers, skill_root_display=f".{target}/skills/unified-product-engineering"
+                )
             self.assertTrue(len(arts) >= 1)
             text = arts[0][1]
             if target == "commandcode":
@@ -134,6 +143,11 @@ class TestInstallSingleHarness(unittest.TestCase):
                 self.assertIn("**Skill root:** `.fx/skills/unified-product-engineering`", by_rel["independent-reviewer/prompt.md"])
             elif target == "grok":
                 self.assertIn("readonly: true", text)
+            elif target == "capy":
+                self.assertIn("subagent.create", text)
+                self.assertIn("`shared`", text)
+                self.assertIn(".agents/skills/unified-product-engineering", text)
+                self.assertNotIn("<skill-root>", text)
 
     def test_uninstall_removes_only_managed_files_and_keeps_custom_agents(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -170,6 +184,235 @@ class TestInstallSingleHarness(unittest.TestCase):
             self.assertTrue(custom_claude.is_file())
             self.assertTrue((custom_fx / "profile.json").is_file())
             self.assertTrue(custom_codex.is_file())
+
+
+class TestCapyTarget(unittest.TestCase):
+    def install(self, project: Path, *extra: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "install_single_harness.py"),
+                "--target", "capy",
+                "--scope", "project",
+                "--project-dir", str(project),
+                *extra,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_project_install_writes_skill_briefs_and_rule(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "repo"
+            proj.mkdir()
+            result = self.install(proj, "--model-fast", "fast-model")
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+            skill = proj / ".agents" / "skills" / "unified-product-engineering"
+            self.assertTrue((skill / "SKILL.md").is_file())
+            self.assertTrue((skill / "workflows" / "capy.md").is_file())
+            self.assertTrue((skill / "capy-plugin" / "hooks.js").is_file())
+            self.assertFalse((skill / "AGENTS.md").exists(), "package contributor rules must not ship in the skill")
+
+            briefs = sorted(p.name for p in (proj / ".capy" / "subagents").glob("*.md"))
+            self.assertEqual(len(briefs), 13)
+            self.assertIn("app-builder.md", briefs)
+
+            reviewer = (proj / ".capy" / "subagents" / "independent-reviewer.md").read_text(encoding="utf-8")
+            self.assertIn("`shared`", reviewer)
+            self.assertIn("read-only", reviewer)
+            self.assertIn(".agents/skills/unified-product-engineering", reviewer)
+            writer = (proj / ".capy" / "subagents" / "app-builder.md").read_text(encoding="utf-8")
+            self.assertIn("`fresh`", writer)
+            self.assertIn("pr_create(index: N)", writer)
+            primary = (proj / ".capy" / "subagents" / "product-coordinator.md").read_text(encoding="utf-8")
+            self.assertIn("never spawn", primary)
+
+            rule = (proj / ".capy" / "rules" / "unified-product-engineering.md").read_text(encoding="utf-8")
+            self.assertTrue(rule.startswith("---\ndescription:"))
+            self.assertIn("alwaysApply: true", rule)
+            self.assertIn(".agents/skills/unified-product-engineering", rule)
+            self.assertIn("fast-model", rule)
+
+    def test_no_capy_rule_flag_skips_only_the_rule(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "repo"
+            proj.mkdir()
+            result = self.install(proj, "--no-capy-rule")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((proj / ".capy" / "rules" / "unified-product-engineering.md").exists())
+            self.assertTrue((proj / ".capy" / "subagents" / "app-builder.md").is_file())
+
+    def test_uninstall_removes_generated_files_and_keeps_custom_ones(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "repo"
+            proj.mkdir()
+            self.assertEqual(self.install(proj).returncode, 0)
+            custom_brief = proj / ".capy" / "subagents" / "my-reviewer.md"
+            custom_brief.write_text("# Keep me\n", encoding="utf-8")
+            custom_rule = proj / ".capy" / "rules" / "sql.md"
+            custom_rule.write_text("---\nalwaysApply: false\n---\n", encoding="utf-8")
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "install_single_harness.py"),
+                    "--target", "capy",
+                    "--scope", "project",
+                    "--project-dir", str(proj),
+                    "--uninstall",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((proj / ".agents" / "skills" / "unified-product-engineering").exists())
+            self.assertFalse((proj / ".capy" / "subagents" / "app-builder.md").exists())
+            self.assertFalse((proj / ".capy" / "rules" / "unified-product-engineering.md").exists())
+            self.assertTrue(custom_brief.is_file())
+            self.assertTrue(custom_rule.is_file())
+            self.assertTrue((proj / ".capy" / "subagents").is_dir())
+            self.assertTrue((proj / ".capy" / "rules").is_dir())
+
+    def test_user_scope_installs_into_detected_drive_location(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            (home / ".capy" / "drive" / "user-malikshi").mkdir(parents=True)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "install_single_harness.py"),
+                    "--target", "capy",
+                    "--scope", "user",
+                    "--home-dir", str(home),
+                    "--project-dir", str(home / "no-project"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            skill = home / ".capy" / "drive" / "user-malikshi" / "skills" / "unified-product-engineering"
+            self.assertTrue((skill / "SKILL.md").is_file())
+            self.assertTrue((skill / "capy" / "subagents" / "app-builder.md").is_file())
+            self.assertFalse((home / ".capy" / "rules").exists(), "a Drive install writes no repository rule")
+            brief = (skill / "capy" / "subagents" / "app-builder.md").read_text(encoding="utf-8")
+            self.assertIn("Capy Drive (`user-malikshi`)", brief)
+            self.assertIn("~/.capy/drive/user-malikshi/skills/unified-product-engineering", brief)
+
+    def test_user_scope_refuses_ambiguous_drive_locations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            (home / ".capy" / "drive" / "user-one").mkdir(parents=True)
+            (home / ".capy" / "drive" / "user-two").mkdir(parents=True)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "install_single_harness.py"),
+                    "--target", "capy",
+                    "--scope", "user",
+                    "--home-dir", str(home),
+                    "--project-dir", str(home / "no-project"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("--capy-drive-location", result.stderr)
+            self.assertIn("user-one", result.stderr)
+            self.assertFalse((home / ".capy" / "drive" / "user-one" / "skills").exists())
+
+    def test_capy_briefs_survive_a_generic_install_in_the_same_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "repo"
+            proj.mkdir()
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "install_single_harness.py"),
+                    "--target", "capy,generic",
+                    "--scope", "project",
+                    "--project-dir", str(proj),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((proj / ".capy" / "subagents" / "app-builder.md").is_file())
+            self.assertTrue((proj / ".agents" / "skills" / "unified-product-engineering" / "SKILL.md").is_file())
+            self.assertTrue((proj / ".agents" / "agents" / "app-builder.md").is_file())
+
+    def test_all_targets_user_scope_skips_capy_without_a_drive(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir()
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "install_single_harness.py"),
+                    "--target", "all",
+                    "--scope", "user",
+                    "--home-dir", str(home),
+                    "--project-dir", str(home / "repo"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("skipping target=capy", result.stderr)
+            self.assertTrue((home / ".claude" / "skills" / "unified-product-engineering" / "SKILL.md").is_file())
+
+    def test_explicit_drive_location_must_exist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            (home / ".capy" / "drive" / "user-real").mkdir(parents=True)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "install_single_harness.py"),
+                    "--target", "capy",
+                    "--scope", "user",
+                    "--home-dir", str(home),
+                    "--project-dir", str(home / "repo"),
+                    "--capy-drive-location", "user-typo",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("user-real", result.stderr)
+            self.assertFalse((home / ".capy" / "drive" / "user-typo").exists())
+
+    def test_nested_agents_md_examples_survive_the_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "pkg"
+            dst = Path(tmp) / "out"
+            (src / "modules" / "embedded").mkdir(parents=True)
+            (src / "modules" / "embedded" / "AGENTS.md").write_text("# example\n", encoding="utf-8")
+            (src / "AGENTS.md").write_text("# package rules\n", encoding="utf-8")
+            (src / "SKILL.md").write_text("ok\n", encoding="utf-8")
+            self.assertEqual(install_mod.safe_copy_skill(src, dst), "copied")
+            self.assertFalse((dst / "AGENTS.md").exists())
+            self.assertTrue((dst / "modules" / "embedded" / "AGENTS.md").is_file())
+
+    def test_capy_hook_policy_passes_under_node(self) -> None:
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        result = subprocess.run(
+            [node, "--test", str(PACKAGE_ROOT / "capy-plugin" / "hooks.test.mjs")],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=PACKAGE_ROOT,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class TestPrepareReviewSubject(unittest.TestCase):

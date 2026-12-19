@@ -4,6 +4,8 @@ When your single CLI/harness has all three model tiers wired (`--model-top`, `--
 
 This guide defines **which agents use multi-tier panels, which must stay single-worker**, and how the main model (`product-coordinator` on `top`) verifies and refutes every candidate finding against disk.
 
+> **On Capy:** start all three panel workers with `subagent.create` and `start: { machine: "shared" }`, so each reads the exact tree under review including uncommitted changes. Capy applies no per-subagent tool allowlist, so read-only lives in the brief: hand each worker only its `reviewer-prompt-<tier>.md` and the `subject.md` it names, then save the returned text verbatim as `round-<tier>.md`. A report that edited a file or refused a read fails the round (`workflows/capy.md`).
+
 ---
 
 ## 1. Agent-by-Agent Multi-Worker Decision Matrix

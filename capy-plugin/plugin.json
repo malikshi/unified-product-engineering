@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "unified-product-engineering-guardrails",
+  "version": "1.0.0",
+  "description": "Native Capy hooks that hold three repository rules in code: no bare force push, no direct push to a protected branch, and no commit-identity override.",
+  "extensions": {
+    "ai.capy": {
+      "displayName": "UPE guardrails",
+      "hooks": "./hooks.js"
+    }
+  }
+}

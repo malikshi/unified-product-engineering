@@ -2,6 +2,8 @@
 
 Choose the pipeline that matches the user's request. Keep `product-coordinator` as the primary session; spawn only the specialist sub-agents needed for the active stage.
 
+**Placement depends on the harness.** On a CLI harness, parallel `app-builder` writers get git worktrees (`scripts/worktree_manager.py`). On **Capy**, `subagent.create` already places a writer on a `fresh` machine (or a `device` worktree on a paired device) and a read-only panel on the `shared` machine, so the same pipelines run without the worktree script; see [`capy.md`](capy.md).
+
 ---
 
 ## Pipeline A — New Product / Idea → First Release

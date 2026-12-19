@@ -78,6 +78,14 @@ Install for Claude Code:
    In `~/.claude/settings.json`, give the absolute path with forward slashes; there is no project directory. Use `python3` where `python` is Python 2 or missing.
 4. **Check both hooks in `/hooks`, then run the canaries.** Ask the agent to run `true guard-canary`, then `true user.email=<an address you blocked>`. `true` does nothing, so nothing runs whether or not the hooks are wired. The one-way-door guard answers its canary whatever its rules: a prompt labelled `[settings]` (ask mode) or a refusal naming the canary (deny or block mode) means it fired; decline the prompt. The identity hook refuses the second by its text, which also proves it holds an address. Anything else means that hook is not wired, or, for the identity hook, has no address. **Never test a guard with a real one-way door:** when the hook is not wired, it runs.
 
+**On Capy, ship a hook-only plugin instead of the Python scripts.** Capy reads no `hooks.json` and no settings-file hooks: a hook lives in a plugin's `plugin.json` at `extensions["ai.capy"].hooks`, points at a TypeScript or JavaScript entry that default-exports `definePlugin` from `@capy/plugin-sdk`, and runs in a Node subprocess on the thread's machine. The bundled `capy-plugin/` in this package is the working template: three `beforeTool` guards on `match: ["bash"]` with `onFailure: "block"`, a `POLICY` block to adapt, and `hooks.test.mjs` that exercises the guard logic under plain Node with the SDK import stubbed.
+
+1. **Adapt `POLICY` first.** Protected branches and the identity hint differ per repository, and a guard that refuses without naming the alternative sends the agent in a circle.
+2. **Return `block` with a reason, never silence.** `beforeTool` refuses a tool call and `userPrompt` refuses a prompt; those are the only two blocking events, and a crash or timeout fails open unless `onFailure: "block"` is set on the handler.
+3. **Check the plugin before installing.** `capy-plugin check ./capy-plugin` compiles the bundle without running user code, and `capy-plugin dry-run ./capy-plugin --event beforeTool --payload '{"tool":"bash","input":{"command":"git push --force"}}'` runs one event against a fixture.
+4. **Approve on each paired device, and re-approve after every edit.** Approval is pinned to the SHA-256 digest of the compiled hook bundle, so changing `hooks.js` pauses the plugin on that device until the owner approves the new digest. Cloud machines run approved hooks automatically.
+5. **Know the blind spots.** A Capy hook sees one shell command per call: `bash -c "…"`, `python -c`, a script run by path, an edit that writes `.git/config`, MCP tools, and a bare `git push` with no refspec all pass through. The plugin README lists them; treat the hook as a guardrail, not a sandbox.
+
 **Use block mode and trust each Codex hook after every edit.** Wire the same scripts in `.codex/hooks.json` and set `mode` to `block`. Codex parses `ask` but doesn't support it yet: it marks the run failed and lets the call through (read `2026-10-24`). Trust each hook in `/hooks`, then again after every edit.
 
 **Register Cursor hooks on `beforeShellExecution` in block mode.** Or adapt the output to its `{"permission": ...}` shape. Read `references/hook-contract.md` for details.
@@ -98,7 +106,8 @@ Install for Claude Code:
 1. **Read Claude Code's current hook contract and correct its recorded dates.** Run `claude --version`, then read `https://code.claude.com/docs/en/hooks.md` (append `.md` for the raw page). Check exit codes, `permissionDecision` values, `onFailure` and Windows notes. Correct `references/hook-contract.md` and its dates.
 2. **Check whether Codex now supports `ask` before keeping its block advice.** Read `https://developers.openai.com/codex/hooks`; if supported, the guard's `block` advice for Codex can go.
 3. **Check Cursor's events enforcing `ask` and their input shape.** Read `https://cursor.com/docs/agent/hooks`.
-4. **Run the tests, then the canary in a real session.** Run the installed copy (`python .claude/hooks/test_hooks.py`, or `python ~/.claude/hooks/test_hooks.py` machine-wide), then both canaries, as Install step 4 does. A test proves the script; only the live canaries prove the wiring.
+4. **Read Capy's current hook contract and correct its recorded dates.** Read `https://docs.capy.ai/plugins/hooks` and `https://docs.capy.ai/plugins/index`; check the event list, matcher names, `onFailure` semantics, output caps, and the paired-device approval rule. Then run `capy-plugin check` and `dry-run`, and `node --test capy-plugin/hooks.test.mjs`. Correct `references/hook-contract.md` and its dates.
+5. **Run the tests, then the canary in a real session.** Run the installed copy (`python .claude/hooks/test_hooks.py`, or `python ~/.claude/hooks/test_hooks.py` machine-wide), then both canaries, as Install step 4 does. A test proves the script; only the live canaries prove the wiring.
 
 Each rule's origin, the case that taught it, is in `receipts.md` beside this file; read it when a rule's edge is unclear.
 
@@ -114,3 +123,4 @@ The hook asks or blocks on a sample that must trigger and stays silent on look-a
 | `scripts/guard_one_way_doors.py` | the one-way-door guard template | gating irreversible or public actions |
 | `scripts/block_wrong_identity.py` | the commit-identity guard template | an agent sees an address it must never commit as |
 | `scripts/test_hooks.py` | the hooks' test runner; run the copy beside the installed hooks | after every edit to a hook or its rules |
+| `<skill-root>/capy-plugin/{plugin.json,hooks.js,hooks.test.mjs,README.md}` | Capy-native hook plugin: three `beforeTool` guards over a `POLICY` block, plus a Node test that runs the guard logic without the SDK | installing, adapting, or debugging a Capy hook |

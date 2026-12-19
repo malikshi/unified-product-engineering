@@ -90,3 +90,29 @@ Read on `2026-10-24` from `https://cursor.com/docs/agent/hooks`.
 - **Events have their own names and shapes.** `beforeShellExecution` receives `{"command", "cwd", ...}` at the top level (the scripts here read that too) and answers with `{"permission": "allow" | "deny" | "ask", "user_message", "agent_message"}`. `preToolUse` accepts `"ask"` in its schema but does not enforce it. `beforeMCPExecution`, `beforeReadFile`, `afterFileEdit`, `stop` and others exist.
 - **Exit 2 blocks** (same as `"deny"`). Other failures (crash, timeout, other exit codes) **fail open** unless the hook sets `failClosed: true`; for permission hooks, invalid JSON blocks.
 - **On Windows the desktop app runs hook commands through PowerShell**, piping the JSON to stdin (`$input` in a PowerShell script).
+
+## Capy
+
+Read on `2026-12-19` from `https://docs.capy.ai/plugins/hooks` and `https://docs.capy.ai/plugins/index`. Capy ships no `capy` CLI version to quote; the docs pages are the contract.
+
+- **Where:** a plugin's `plugin.json` under `extensions["ai.capy"].hooks`, pointing at a root-relative `.ts` or `.js` entry that default-exports `definePlugin` from `@capy/plugin-sdk`. There are no settings-file hooks: Capy ignores third-party `hooks.json`, subagent definitions, and LSP servers. Plugin folders follow either the Agent Plugins layout (`plugin.json` at the folder root, `$schema` 1.1.0) or the third-party manifest layout (`plugin.json` inside `.claude-plugin/`, `.codex-plugin/`, `.grok-plugin/`, or `.cursor-plugin/`).
+- **Runtime:** a separate Node subprocess on the thread's machine, never Capy's servers. It is not a filesystem or OS sandbox: on a paired device it runs with that machine account's permissions, which is why approval is per device.
+- **Events and payloads:**
+
+| Event | Payload | Returns | Timeout (default / max) |
+|---|---|---|---|
+| `sessionStart` | `{ source: "start" \| "compact" }` | `{ context? }` | 15 s / 60 s |
+| `userPrompt` | `{ text }` | `{ block?, context? }` | 15 s / 60 s |
+| `beforeTool` | `{ tool, input }` | `{ block?, input?, context? }` | 30 s / 300 s |
+| `afterTool` | `{ tool, input, isError, exitCode?, summary, durationMs? }` | `{ context? }` | 30 s / 300 s |
+| `stop` | `{ reason, attempt, maxAttempts, text? }` | `{ block? }` | 30 s / 300 s |
+| `beforeCompact` | `{ trigger: "soft" \| "hard" }` | `{ context?, defer? }` | 15 s / 120 s |
+
+- **Tool matchers** (`match` on `beforeTool` / `afterTool`; omitted = all seven): `bash` (`{ command }`), `edit` (`{ filePath, oldString, newString }`), `write` (`{ filePath, content }`), `apply_patch` (`{ patch, filePaths }`), `read` (`{ filePath }`), `pr.create` (`{ title, body, base, draft, repo, path }`), `pr.edit` (`{ prNumber, repo, title, body, labels, reviewers, draft }`).
+- **Context (`ctx`):** `repoDir`, `machineKind` (`"cloud"` or `"device"`), `threadCode`, `pluginDataDir`, and `exec(command, args?, options?)` — no shell, `cwd` defaults to `repoDir`, resolves to `{ exitCode, stdout, stderr, timedOut }`.
+- **Blocking:** only `beforeTool` and `userPrompt` can block. `stop` can send the agent back to work, capped at 3 consecutive blocks per turn; the fourth always allows the turn to end. `sessionStart` and `afterTool` are advisory and can only add `context`.
+- **Failure policy:** fail-open by default (a throw, crash, or timeout logs a warning and continues). `onFailure: "block"` on `beforeTool` or `userPrompt` fails closed. Rewritten `beforeTool` input is merged and re-validated against the tool schema.
+- **Output bounds:** inline `context` is capped at 10,000 characters; larger output spills to `~/.capy/work/hook-outputs/` with a 2,000-character preview.
+- **Paired devices:** hooks never run unapproved on the owner's computer. Approval lives in **Settings → Devices → Plugin hooks** and is pinned to the SHA-256 digest of the compiled hook bundle, so any hook change pauses on that device until re-approved. Cloud machines run approved hooks automatically.
+- **Validate and dry-run:** `capy-plugin check ./plugin` compiles without executing user code; `capy-plugin dry-run ./plugin --event beforeTool --payload '{...}'` runs one event and reports `blocked` / `blockReason`.
+- **Save from a thread:** `plugin_save` stores the folder as an immutable version (400 files / 4 MiB, `.gitignore` honored, no symlinks) and returns a review link; nothing runs until the person adds it.

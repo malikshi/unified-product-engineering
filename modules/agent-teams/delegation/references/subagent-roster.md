@@ -2,6 +2,8 @@
 
 All work runs inside **one CLI/harness** using 13 native agent definitions in `agents/*.md`, maximizing all three configured model tiers (`top`, `mid`, `fast`) where multi-angle fan-out adds verified recall (`workflows/multi-tier-panels.md`).
 
+Capy registers no agent files: `--target capy` renders each definition below into a launchable brief under `.capy/subagents/`, and the coordinator passes it to `subagent.create`. Placement carries the isolation the frontmatter asks for: read-only panels run on a `shared` machine (the exact tree, uncommitted changes included), writers on `fresh` (or `device` on a paired-device thread). Capy applies no per-subagent tool allowlist, so a read-only brief is enforced by instruction and by the coordinator reading the returned diff (`workflows/capy.md`).
+
 | Agent (`agents/<name>.md`) | Mode | Tier / Effort | Write Access | Primary Responsibility |
 |---|---|---|---|---|
 | `product-coordinator` | primary | `top` / high | Full (owns git/ops/gates) | Orchestrator, product decisions, main-model panel verification & refutation, merges, deploys |
@@ -20,4 +22,4 @@ All work runs inside **one CLI/harness** using 13 native agent definitions in `a
 
 ## Model Tier Mapping
 
-Pass `--model-top`, `--model-mid`, and `--model-fast` to `scripts/install_single_harness.py` so every agent definition binds directly to its tier in your harness (`commandcode`, `claude`, `grok`, `codex`, `opencode`, `fx`). See `workflows/multi-tier-panels.md` for why writers stay single-tier/worktree while read-only reviewers and auditors fan out across all 3 tiers.
+Pass `--model-top`, `--model-mid`, and `--model-fast` to `scripts/install_single_harness.py` so every agent definition binds directly to its tier in your harness (`commandcode`, `claude`, `grok`, `codex`, `opencode`, `fx`, `capy`). On Capy the ids land in the briefs and in `start.model.model_id`; omit them and every subagent inherits the thread's model. See `workflows/multi-tier-panels.md` for why writers stay single-tier/worktree while read-only reviewers and auditors fan out across all 3 tiers.

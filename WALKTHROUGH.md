@@ -2,7 +2,7 @@
 
 This walkthrough follows a realistic production change from first prompt to verified release inside the **Command Code** harness (`cmd` on Linux/WSL/macOS, `cmdc` on Windows), showing exact terminal commands, prompts, sub-agent briefs, handoff reports, fresh independent review, triage, and release-gate sign-off.
 
-> **Using Claude Code, Grok Build, Codex, OpenCode, or `fx` instead?** Every step below is identical—only the `--target` flag and slash/dollar invocation syntax change (see [Section 8: Running This Same Walkthrough in the Other 5 Harnesses](#8-running-this-same-walkthrough-in-the-other-5-harnesses)).
+> **Using Claude Code, Grok Build, Codex, OpenCode, Capy, or `fx` instead?** Every step below is identical—only the `--target` flag, the invocation syntax, and (on Capy) where subagents come from change (see [Section 8: Running This Same Walkthrough in the Other 6 Harnesses](#8-running-this-same-walkthrough-in-the-other-6-harnesses)).
 
 ---
 
@@ -315,7 +315,7 @@ Our builder forgot the org_id filter on a service-role DELETE route. Turn that i
 
 ---
 
-## 8. Running This Same Walkthrough in the Other 5 Harnesses
+## 8. Running This Same Walkthrough in the Other 6 Harnesses
 
 Every command in Steps 3–6 (`worktree_manager.py`, `prepare_review_subject.py`, `validate_unified.py`) is identical across all harnesses—only the install target and chat trigger change:
 
@@ -327,3 +327,4 @@ Every command in Steps 3–6 (`worktree_manager.py`, `prepare_review_subject.py`
 | **OpenAI Codex** | `--target codex` | `$unified-product-engineering <module>` | `.codex/agents/*.toml` |
 | **OpenCode** | `--target opencode` | `Use unified-product-engineering: <module>` | `.opencode/agents/*.md` |
 | **`fx` (`fx.sh`)** | `--target fx` | `$unified-product-engineering <module>` | `.fx/agents/<name>/{profile.json,prompt.md}` |
+| **Capy** | `--target capy` | `$unified-product-engineering <module>` in a thread, or name the step in plain words | `.capy/subagents/<name>.md` briefs launched with `subagent.create` (`shared` for review/audit, `fresh` for writers); `--scope user` installs into Capy Drive |

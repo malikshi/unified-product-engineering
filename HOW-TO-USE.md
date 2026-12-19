@@ -1,6 +1,6 @@
 # How to Use `unified-product-engineering`
 
-This guide covers installing, wiring, invoking, and operating the single-skill + 13-sub-agent product engineering suite (featuring 3-tier `top`/`mid`/`fast` review & audit panels adjudicated by the main model) inside **one CLI/harness** (Command Code, Claude Code, Grok Build, Codex, OpenCode, or `fx`).
+This guide covers installing, wiring, invoking, and operating the single-skill + 13-sub-agent product engineering suite (featuring 3-tier `top`/`mid`/`fast` review & audit panels adjudicated by the main model) inside **one CLI/harness** (Command Code, Claude Code, Grok Build, Codex, OpenCode, Capy, or `fx`).
 
 For a concrete, step-by-step example of shipping a real feature from prompt to production inside **Command Code**, read [`WALKTHROUGH.md`](WALKTHROUGH.md).
 
@@ -22,15 +22,23 @@ python3 "$INST" --target commandcode --scope project --project-dir /path/to/repo
   --emit-agents-snippet
 
 # Or install into any combination of supported harnesses (or `--target all`):
-# commandcode | claude | grok | codex | opencode | fx | generic
+# commandcode | claude | grok | codex | opencode | fx | capy | generic
 python3 "$INST" --target commandcode,claude,opencode,fx --scope user --emit-agents-snippet
+
+# Capy: project skill + 13 subagent briefs + always-apply router rule
+python3 "$INST" --target capy --scope project --project-dir /path/to/repo --emit-agents-snippet
+
+# Capy: Drive install, visible to every thread in that Drive scope without a commit
+python3 "$INST" --target capy --scope user --capy-drive-location user-malikshi
 ```
 
 > **Safe & reversible:** Add `--dry-run` to preview every destination path before writing, or `--uninstall` to cleanly remove only `unified-product-engineering` and its 13 managed agents (leaving your other custom agents untouched). The installer automatically injects each harness's resolved `Skill root` path into every rendered agent so fresh sub-agents always find `modules/`, `workflows/`, and `scripts/`.
+>
+> **Capy specifics:** Capy reads repository skills from `.agents/skills/` and has no user-level skills folder, so `--scope user` writes into a Capy Drive location (auto-detected when there is exactly one `user-*` drive). Capy registers no agent files either: the 13 agents become ready-to-paste briefs under `.capy/subagents/`, and a project install also writes `.capy/rules/unified-product-engineering.md` with `alwaysApply: true` as the router. Full contract: [`workflows/capy.md`](workflows/capy.md).
 
 ### Step 2 — Wire your repository's `AGENTS.md`
 
-Paste the table printed by `--emit-agents-snippet` into your repository's root `AGENTS.md` (if you use Claude Code, keep `CLAUDE.md` as `@AGENTS.md` so both stay synced).
+Paste the table printed by `--emit-agents-snippet` into your repository's root `AGENTS.md` (if you use Claude Code, keep `CLAUDE.md` as `@AGENTS.md` so both stay synced). **Capy users:** a project install already wrote `.capy/rules/unified-product-engineering.md`, which Capy injects at thread start; use the snippet or the rule, not both.
 
 Why this matters:
 - **OpenAI Codex** only spawns custom `.codex/agents/*.toml` sub-agents when explicitly directed by the prompt, `AGENTS.md`, or a skill.
@@ -44,11 +52,15 @@ python3 .commandcode/skills/unified-product-engineering/scripts/validate_unified
 
 # Codex users: also verify TOML agent loading
 codex doctor
+
+# Capy users: validate the install, then the bundled hook guards
+python3 .agents/skills/unified-product-engineering/scripts/validate_unified.py
+node --test capy-plugin/hooks.test.mjs
 ```
 
 ---
 
-## 2. How to Invoke Across All 6 Harnesses
+## 2. How to Invoke Across All 7 Harnesses
 
 | Harness | Launch CLI | Invoke Skill / Workflow | Spawn / Target Specific Sub-Agent |
 |---|---|---|---|
@@ -58,6 +70,7 @@ codex doctor
 | **OpenAI Codex** | `codex` | `$unified-product-engineering <task>` | Coordinator spawns `.codex/agents/*.toml` (prompt/`AGENTS.md` directs delegation) |
 | **OpenCode** | `opencode` | Mention `unified-product-engineering` or switch to `product-coordinator` | `product-coordinator` (`mode: primary`) spawns `mode: subagent` specialists |
 | **`fx` (`fx.sh`)** | `fx` | `$unified-product-engineering <task>` or `/skills` | `subagent` tool using `.fx/agents/<name>/profile.json` + `prompt.md` |
+| **Capy** | a Capy thread (cloud machine or paired device) | `$unified-product-engineering <task>` in the message box, or ask in plain words | `subagent.create` with the brief in `.capy/subagents/<name>.md`: `shared` machine for read-only panels, `fresh` for writers |
 
 > **Explicit-only modules (`*`):** Five workflows never auto-trigger because they write broad artifacts or change your setup. Ask for them by name when you want them:
 > - `start-here` — orient where the repo stands and what comes next
@@ -131,7 +144,7 @@ Reconcile with git status and real disk evidence first so tomorrow's fresh sessi
 
 | Script | Purpose | Common Command |
 |---|---|---|
-| `install_single_harness.py` | Install skill + harness-adapted agents | `python3 scripts/install_single_harness.py --target commandcode --scope project --project-dir . --emit-agents-snippet` |
+| `install_single_harness.py` | Install skill + harness-adapted agents (Capy: skill + briefs + router rule) | `python3 scripts/install_single_harness.py --target commandcode --scope project --project-dir . --emit-agents-snippet` |
 | `worktree_manager.py` | Isolate parallel `app-builder` / review checkouts & protect linked `node_modules` | `python3 scripts/worktree_manager.py create --repo . --name feat-ui --base HEAD`<br>`python3 scripts/worktree_manager.py overlap --repo . --base main --ref-a wt/feat-api --ref-b wt/feat-ui`<br>`python3 scripts/worktree_manager.py remove --repo . --path ../repo-feat-ui` |
 | `prepare_review_subject.py` | Build mechanical git subject + 3-tier lens prompts, verify reports & generate `panel-synthesis.md` | `python3 scripts/prepare_review_subject.py --brief /tmp/r1/brief.md --cwd . --subject origin/prod..HEAD --out-dir /tmp/r1 --panel`<br>`python3 scripts/prepare_review_subject.py --verify-panel /tmp/r1` |
 | `validate_unified.py` | Self-test router, agents, 39 modules, 65 craft terms, all 7 harness schemas, and Python syntax | `python3 scripts/validate_unified.py` |
@@ -147,3 +160,6 @@ Reconcile with git status and real disk evidence first so tomorrow's fresh sessi
 4. **Two sub-agents editing one checkout simultaneously:** Always use `worktree_manager.py create` for parallel writers, and `worktree_manager.py remove` when tearing down so symlinked/junctioned `node_modules` cannot wipe your main checkout.
 5. **Bulk-loading modules:** Never ask an agent to "read all 39 modules." The entire point of this single-skill architecture is progressive disclosure—load only the 1–3 `MODULE.md` files that match the active step.
 6. **Symlinking into `~/.fx/skills/`:** `fx` ignores symlinks in `~/.fx/skills/`; always install with `install_single_harness.py` (which copies real files).
+7. **Expecting a Capy `fresh` subagent to see an uncommitted skill:** Capy reads repository skills from the branch a thread starts from, and a fresh machine checks out pushed commits only. Commit the install, or use the Drive (`--scope user`) install. Running threads do not pick up a skill added after they started.
+8. **Trusting a Capy reviewer's tool boundary:** Capy applies no per-subagent tool allowlist, so a read-only panel is held by its brief. Read the returned diff before trusting the report, and rerun a round that edited files.
+9. **Opening PRs with `gh pr create` inside Capy:** CI and review wakes attach only to PRs opened with `pr_create`; `gh` loses the thread and the review routing.
