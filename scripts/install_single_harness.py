@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
@@ -235,6 +236,32 @@ def inject_skill_root(body: str, skill_root_display: str | None) -> str:
     return header + resolved_body.lstrip("\n")
 
 
+def _remove_tree(path: Path) -> None:
+    """Remove a tree even when a syncing filesystem (Capy Drive) deletes empty dirs underneath us."""
+    def ignore_missing(func, target, exc_info):  # type: ignore[no-untyped-def]
+        if isinstance(exc_info[1], FileNotFoundError):
+            return
+        raise exc_info[1]
+
+    if path.exists():
+        shutil.rmtree(path, onerror=ignore_missing)
+
+
+def _copy_tree_direct(src_root: Path, dst_root: Path) -> None:
+    """Copy file by file, recreating a directory a syncing filesystem pruned between mkdir and write."""
+    for current, _dirs, files in os.walk(src_root):
+        target_dir = dst_root / Path(current).relative_to(src_root)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for name in files:
+            source = Path(current) / name
+            target = target_dir / name
+            try:
+                shutil.copy2(source, target)
+            except FileNotFoundError:
+                target_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+
+
 def _package_ignore(src_root: Path):
     """Ignore package noise everywhere, and the package's own root AGENTS.md only at the root."""
     base_ignore = shutil.ignore_patterns(*COPY_IGNORE_PATTERNS)
@@ -277,9 +304,15 @@ def safe_copy_skill(src: Path, dst: Path) -> str:
             symlinks=False,
             ignore=_package_ignore(src_res),
         )
-        if dst_res.exists():
-            shutil.rmtree(dst_res)
-        shutil.move(str(stage_dir), str(dst_res))
+        _remove_tree(dst_res)
+        try:
+            shutil.move(str(stage_dir), str(dst_res))
+        except (OSError, shutil.Error):
+            # Capy Drive is a FUSE mount: it refuses directory renames (EBUSY), prunes empty
+            # directories while a walk deletes them, and a failed move can leave a partial
+            # destination. Remove tolerantly, then copy file by file, which works there.
+            _remove_tree(dst_res)
+            _copy_tree_direct(stage_dir, dst_res)
     finally:
         if stage_parent.exists():
             shutil.rmtree(stage_parent, ignore_errors=True)

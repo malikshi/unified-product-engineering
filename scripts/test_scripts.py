@@ -88,6 +88,46 @@ class TestInstallSingleHarness(unittest.TestCase):
             for excluded in (".git", ".claude", ".env", ".env.local", "reports", "AGENTS.md", ".capy"):
                 self.assertFalse((dst / excluded).exists(), f"Should have excluded {excluded}")
 
+    def test_copy_falls_back_when_directory_rename_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "pkg"
+            dst = Path(tmp) / "drive" / "skills" / "pkg"
+            (src / "modules").mkdir(parents=True)
+            (src / "SKILL.md").write_text("ok\n", encoding="utf-8")
+            (src / "modules" / "M.md").write_text("depth\n", encoding="utf-8")
+
+            with mock.patch.object(install_mod.shutil, "move", side_effect=OSError(16, "Device or resource busy")):
+                status = install_mod.safe_copy_skill(src, dst)
+
+            self.assertEqual(status, "copied")
+            self.assertEqual((dst / "SKILL.md").read_text(encoding="utf-8"), "ok\n")
+            self.assertEqual((dst / "modules" / "M.md").read_text(encoding="utf-8"), "depth\n")
+            self.assertEqual(list(dst.parent.glob(".upe-stage-*")), [])
+
+    def test_direct_copy_recreates_a_directory_pruned_mid_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "src"
+            dst = Path(tmp) / "dst"
+            (src / "sub").mkdir(parents=True)
+            (src / "sub" / "a.txt").write_text("a\n", encoding="utf-8")
+            real_copy2 = install_mod.shutil.copy2
+            calls = {"count": 0}
+
+            def flaky(source, target):
+                calls["count"] += 1
+                if calls["count"] == 1:
+                    raise FileNotFoundError(2, "No such file or directory", str(target))
+                return real_copy2(source, target)
+
+            with mock.patch.object(install_mod.shutil, "copy2", side_effect=flaky):
+                install_mod._copy_tree_direct(src, dst)
+
+            self.assertEqual((dst / "sub" / "a.txt").read_text(encoding="utf-8"), "a\n")
+
+    def test_remove_tree_tolerates_a_missing_destination(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            install_mod._remove_tree(Path(tmp) / "never-created")
+
     def test_skill_root_injection_and_placeholder_substitution(self) -> None:
         fm, body = install_mod.parse_agent(PACKAGE_ROOT / "agents" / "work-editor.md")
         tiers = {"top": "m-top", "mid": "m-mid", "fast": "m-fast"}
